@@ -79,12 +79,19 @@ final class WatchProgressStore {
 }
 
 enum QualityPreference {
-    static let options = ["Лучшее", "1080p Ultra", "1080p", "720p", "480p", "360p"]
+    static let options = ["Лучшее", "4K", "2K", "1080p Ultra", "1080p", "720p", "480p", "360p"]
+    /// Without Premium these play as a minute's teaser, so Settings offer them only with it.
+    private static let premiumOnly: Set = ["4K", "2K"]
     private static let key = "preferredQuality"
 
     static var current: String {
         get { UserDefaults.standard.string(forKey: key) ?? options[0] }
         set { UserDefaults.standard.set(newValue, forKey: key) }
+    }
+
+    /// What Settings offer. One already chosen in the player stays listed either way.
+    static func options(isPremium: Bool) -> [String] {
+        options.filter { isPremium || !premiumOnly.contains($0) || $0 == current }
     }
 
     /// Picks the preferred quality if present, otherwise the best one not above it.

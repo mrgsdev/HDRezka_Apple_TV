@@ -308,10 +308,14 @@ struct StreamQuality: Identifiable, Hashable {
 
     var id: String { label }
 
-    /// Higher is better; used to pick the default quality.
+    /// Higher is better; used to pick the default quality and to order the list. «2K» and «4K» name
+    /// the picture's width rather than its lines, so they count as the 1440 and 2160 lines they have:
+    /// by their digits alone they came below 360p.
     var rank: Int {
         let digits = Int(label.prefix { $0.isNumber }) ?? 0
-        return digits * 10 + (label.localizedCaseInsensitiveContains("ultra") ? 5 : 0)
+        let unit = label.drop { $0.isNumber }.first
+        let lines = unit == "K" || unit == "k" ? (digits == 2 ? 1440 : digits * 540) : digits
+        return lines * 10 + (label.localizedCaseInsensitiveContains("ultra") ? 5 : 0)
     }
 }
 

@@ -58,7 +58,7 @@ struct SettingsView: View {
             Section("Воспроизведение") {
                 Picker("Качество по умолчанию", selection: $quality) {
                     // «Лучшее» is kept as is in settings, so only its label is translated.
-                    ForEach(QualityPreference.options, id: \.self) { Text($0 == "Лучшее" ? String(localized: "Лучшее") : $0).tag($0) }
+                    ForEach(QualityPreference.options(isPremium: auth.isPremium), id: \.self) { Text($0 == "Лучшее" ? String(localized: "Лучшее") : $0).tag($0) }
                 }
                 .onChange(of: quality) { _, value in QualityPreference.current = value }
             }
