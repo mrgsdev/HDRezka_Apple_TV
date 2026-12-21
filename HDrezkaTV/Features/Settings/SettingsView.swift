@@ -8,6 +8,7 @@ struct SettingsView: View {
     @State private var foundMirrors: [URL] = []
     @State private var isSearchingMirrors = false
     @State private var quality = QualityPreference.current
+    @AppStorage(FrozenVideoRecovery.key) private var recoversFrozenVideo = false
     @State private var confirmLogout = false
     @State private var showAbout = false
     @State private var parentalSheet: ParentalSheet.Mode?
@@ -55,12 +56,22 @@ struct SettingsView: View {
                 Text(mirrorStatus ?? Self.mirrorHint + " " + String(localized: "Сессия перенесётся на новое зеркало."))
             }
 
-            Section("Воспроизведение") {
+            Section {
                 Picker("Качество по умолчанию", selection: $quality) {
                     // «Лучшее» is kept as is in settings, so only its label is translated.
                     ForEach(QualityPreference.options(isPremium: auth.isPremium), id: \.self) { Text($0 == "Лучшее" ? String(localized: "Лучшее") : $0).tag($0) }
                 }
                 .onChange(of: quality) { _, value in QualityPreference.current = value }
+                // Not a Toggle: tvOS writes its state as "On" even when everything else is in Russian.
+                Button {
+                    recoversFrozenVideo.toggle()
+                } label: {
+                    LabeledContent("Восстанавливать застывшее видео", value: recoversFrozenVideo ? String(localized: "Вкл.") : String(localized: "Выкл."))
+                }
+            } header: {
+                Text("Воспроизведение")
+            } footer: {
+                Text("Бывает, сервер не отдаёт часть видео: картинка застывает, а звук идёт дальше. Тогда плеер сам загрузит это место заново, с той же скоростью, озвучкой и субтитрами.")
             }
 
             ParentalSection(sheet: $parentalSheet)

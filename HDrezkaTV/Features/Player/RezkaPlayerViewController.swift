@@ -1,4 +1,5 @@
 import AVKit
+import OSLog
 import UIKit
 
 struct PlaybackRequest {
@@ -66,6 +67,20 @@ final class RezkaPlayerViewController: AVPlayerViewController {
     private var lastTickTime: Double?
     private var finishNoted = false
 
+    private static let log = Logger(subsystem: "com.mrgsdev.hdrezkatv", category: "player")
+    /// Reloads of a frozen picture allowed within `recoveryWindow` seconds.
+    private static let maxRecoveries = 3
+    private static let recoveryWindow: TimeInterval = 120
+    /// nil while «Восстанавливать застывшее видео» is off: then the frames are left alone.
+    private let watchdog = FrozenVideoRecovery.isEnabled ? FrozenVideoWatchdog() : nil
+    /// The frozen picture, kept over the video while it loads again.
+    private let stillView = UIImageView()
+    private var isRecovering = false
+    private var recoveries: [Date] = []
+    private var framesSinceReload = 0
+    /// Reloads didn't help: none start again until another quality or episode.
+    private var recoveryGaveUp = false
+
     init(request: PlaybackRequest) {
         self.request = request
         super.init(nibName: nil, bundle: nil)
@@ -98,6 +113,7 @@ final class RezkaPlayerViewController: AVPlayerViewController {
 
     private func load(startAt: Double?) {
         loadTask?.cancel()
+        resetRecovery()
         finishNoted = false
         lastTickTime = nil
         loadedPercent = nil
@@ -140,6 +156,7 @@ final class RezkaPlayerViewController: AVPlayerViewController {
 
         let item = AVPlayerItem(url: fallback ? (quality.fallbackURL ?? quality.url) : quality.url)
         item.externalMetadata = metadata()
+        watchdog?.attach(to: item)
         observe(item)
         player?.replaceCurrentItem(with: item)
         player?.play()
@@ -165,10 +182,16 @@ final class RezkaPlayerViewController: AVPlayerViewController {
         case .readyToPlay:
             spinner.stopAnimating()
             if let pendingSeek {
-                self.pendingSeek = nil
-                player?.seek(to: CMTime(seconds: pendingSeek, preferredTimescale: 600))
+                // Pending until the jump lands: the item reports 0:00 meanwhile, and that is not to be saved.
+                player?.seek(to: CMTime(seconds: pendingSeek, preferredTimescale: 600)) { [weak self, weak item] _ in
+                    DispatchQueue.main.async {
+                        guard let self, let item, item === self.player?.currentItem else { return }
+                        self.pendingSeek = nil
+                    }
+                }
             }
         case .failed:
+            endRecovery()
             if !usingFallback, let quality, quality.fallbackURL != nil {
                 play(quality, at: pendingSeek ?? currentPosition, fallback: true)
             } else {
@@ -255,7 +278,8 @@ final class RezkaPlayerViewController: AVPlayerViewController {
     private func switchQuality(_ option: StreamQuality) {
         guard option != quality else { return }
         QualityPreference.current = option.label
-        play(option, at: currentPosition)
+        resetRecovery()
+        play(option, at: pendingSeek ?? currentPosition)
         rebuildMenus()
     }
 
@@ -298,6 +322,11 @@ final class RezkaPlayerViewController: AVPlayerViewController {
     private func setUpOverlay() {
         guard let overlay = contentOverlayView else { return }
 
+        stillView.contentMode = .scaleAspectFit
+        stillView.isHidden = true
+        stillView.translatesAutoresizingMaskIntoConstraints = false
+        overlay.addSubview(stillView)
+
         subtitleLabel.numberOfLines = 0
         subtitleLabel.textAlignment = .center
         subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -309,6 +338,10 @@ final class RezkaPlayerViewController: AVPlayerViewController {
         overlay.addSubview(spinner)
 
         NSLayoutConstraint.activate([
+            stillView.leadingAnchor.constraint(equalTo: overlay.leadingAnchor),
+            stillView.trailingAnchor.constraint(equalTo: overlay.trailingAnchor),
+            stillView.topAnchor.constraint(equalTo: overlay.topAnchor),
+            stillView.bottomAnchor.constraint(equalTo: overlay.bottomAnchor),
             subtitleLabel.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
             subtitleLabel.leadingAnchor.constraint(greaterThanOrEqualTo: overlay.leadingAnchor, constant: 160),
             subtitleLabel.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -90),
@@ -351,6 +384,7 @@ final class RezkaPlayerViewController: AVPlayerViewController {
     private func tick(_ time: Double) {
         if !cues.isEmpty { showSubtitle(WebVTT.text(at: time, in: cues)) }
         if Date().timeIntervalSince(lastLocalSave) > 5 { recordProgress() }
+        watchFrames(at: time)
         countWatched(upTo: time)
     }
 
@@ -422,6 +456,87 @@ final class RezkaPlayerViewController: AVPlayerViewController {
                 )
             }
         }
+    }
+
+    // MARK: Frozen picture
+
+    /// Checks the frames while the video plays; see `FrozenVideoWatchdog`. Paused, waiting for data or
+    /// after a jump with the remote, there is nothing to check yet and the count starts over.
+    private func watchFrames(at time: Double) {
+        guard let watchdog, let player, !recoveryGaveUp, !isTornDown else { return }
+        let step = time - (lastTickTime ?? time)
+        guard !isPreviewClip, pendingSeek == nil, step >= 0, step < 1.5 * Double(max(player.rate, 1)),
+              viewIfLoaded?.window?.windowScene?.activationState == .foregroundActive,
+              player.timeControlStatus == .playing, player.currentItem?.status == .readyToPlay
+        else {
+            watchdog.reset()
+            return
+        }
+        switch watchdog.check() {
+        case .frame:
+            // Back once frames keep coming, wherever the reload landed: the jump may have gone to the
+            // keyframe a few seconds before the place asked for.
+            if isRecovering {
+                framesSinceReload += 1
+                if framesSinceReload >= 3 { endRecovery() }
+            }
+        case .waiting:
+            break
+        case let .frozen(stoppedAt):
+            recover(stoppedAt: stoppedAt)
+        }
+    }
+
+    /// The picture froze while the sound went on: loads the video again from where the picture stopped,
+    /// so the seconds heard over the still are seen too. Speed, dub and subtitles stay. The second try
+    /// in a row goes to the other server when the site gave two; after three within two minutes it stops
+    /// and says so, rather than reloading over and over.
+    private func recover(stoppedAt: Double?) {
+        guard let quality, let watchdog else { return }
+        let still = FrozenVideoWatchdog.threshold * Double(speed)
+        let position = stoppedAt ?? max(currentPosition - still, 0)
+        // Some files end their picture a moment before the sound: nothing to bring back there.
+        guard currentDuration - position > still + 2 else { return }
+        let now = Date()
+        recoveries = recoveries.filter { now.timeIntervalSince($0) < Self.recoveryWindow } + [now]
+        guard recoveries.count <= Self.maxRecoveries else {
+            Self.log.error("Picture frozen at \(position, privacy: .public) s again after \(Self.maxRecoveries) reloads; giving up")
+            endRecovery()
+            recoveryGaveUp = true
+            showRecoveryNote()
+            return
+        }
+        let fallback = recoveries.count >= 2 && quality.fallbackURL != nil ? !usingFallback : usingFallback
+        Self.log.notice("Picture frozen at \(position, privacy: .public) s; reloading, try \(self.recoveries.count), \(fallback ? "fallback" : "main", privacy: .public) server")
+        // The same still for every try in a row: it is what the viewer last saw.
+        if stillView.image == nil { stillView.image = watchdog.stillImage().map { UIImage(cgImage: $0) } }
+        stillView.isHidden = stillView.image == nil
+        isRecovering = true
+        framesSinceReload = 0
+        play(quality, at: position, fallback: fallback)
+    }
+
+    private func endRecovery() {
+        isRecovering = false
+        stillView.isHidden = true
+        stillView.image = nil
+    }
+
+    private func resetRecovery() {
+        endRecovery()
+        recoveryGaveUp = false
+        recoveries = []
+    }
+
+    private func showRecoveryNote() {
+        guard presentedViewController == nil else { return }
+        let alert = UIAlertController(
+            title: String(localized: "Видео несколько раз застывало"),
+            message: String(localized: "Сервер отвечает медленно. Выберите качество пониже или откройте видео заново."),
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: String(localized: "Понятно"), style: .cancel))
+        present(alert, animated: true)
     }
 
     // MARK: Episodes

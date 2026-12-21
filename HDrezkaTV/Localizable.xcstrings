@@ -687,6 +687,16 @@
         }
       }
     },
+    "Бывает, сервер не отдаёт часть видео: картинка застывает, а звук идёт дальше. Тогда плеер сам загрузит это место заново, с той же скоростью, озвучкой и субтитрами.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sometimes the server doesn’t send part of the video: the picture freezes while the sound goes on. The player then loads that part again by itself, keeping the speed, voice-over and subtitles."
+          }
+        }
+      }
+    },
     "В день выхода": {
       "localizations": {
         "en": {
@@ -883,12 +893,32 @@
         }
       }
     },
+    "Видео несколько раз застывало": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The video froze several times"
+          }
+        }
+      }
+    },
     "Виза": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Visa"
+          }
+        }
+      }
+    },
+    "Вкл.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On"
           }
         }
       }
@@ -969,6 +999,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Playback"
+          }
+        }
+      }
+    },
+    "Восстанавливать застывшее видео": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recover Frozen Video"
           }
         }
       }
@@ -1219,6 +1259,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sign out?"
+          }
+        }
+      }
+    },
+    "Выкл.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
           }
         }
       }
@@ -3705,6 +3755,16 @@
         }
       }
     },
+    "Понятно": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Got It"
+          }
+        }
+      }
+    },
     "Популярность озвучек": {
       "localizations": {
         "en": {
@@ -4303,6 +4363,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "The server returned error %lld. Try later or switch the mirror in Settings."
+          }
+        }
+      }
+    },
+    "Сервер отвечает медленно. Выберите качество пониже или откройте видео заново.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server is responding slowly. Choose a lower quality or open the video again."
           }
         }
       }
