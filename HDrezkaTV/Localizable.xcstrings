@@ -1979,6 +1979,16 @@
         }
       }
     },
+    "Закрыть REZKA": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close REZKA"
+          }
+        }
+      }
+    },
     "Запишите его. Если вы забудете PIN-код, этот код поможет задать новый. Больше он показан не будет.": {
       "localizations": {
         "en": {
@@ -2155,6 +2165,16 @@
         }
       }
     },
+    "Интерфейс": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interface"
+          }
+        }
+      }
+    },
     "Используйте программу на свой страх и риск и соблюдайте законы своей страны.": {
       "localizations": {
         "en": {
@@ -2201,6 +2221,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Search by title in the Search tab."
+          }
+        }
+      }
+    },
+    "Как в системе": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same as System"
           }
         }
       }
@@ -2661,6 +2691,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Title"
+          }
+        }
+      }
+    },
+    "Названия и описания приходят с сайта и остаются на русском.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titles and descriptions come from the site and stay in Russian."
           }
         }
       }
@@ -5559,6 +5599,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "I made REZKA for myself, because I watch movies and series with it every day. I'd be glad if it comes in handy for you too. Just please keep the site's rules in mind."
+          }
+        }
+      }
+    },
+    "Язык": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Language"
+          }
+        }
+      }
+    },
+    "Язык сменится, когда вы откроете REZKA снова.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The language changes when you open REZKA again."
           }
         }
       }

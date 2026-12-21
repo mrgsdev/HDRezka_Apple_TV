@@ -9,10 +9,14 @@ struct SettingsView: View {
     @State private var isSearchingMirrors = false
     @State private var quality = QualityPreference.current
     @AppStorage(FrozenVideoRecovery.key) private var recoversFrozenVideo = false
+    @State private var language = AppLanguage.current
     @State private var confirmLogout = false
     @State private var showAbout = false
     @State private var parentalSheet: ParentalSheet.Mode?
     @State private var showsTour = false
+
+    /// The language the app runs in; another choice takes a relaunch.
+    private static let launchLanguage = AppLanguage.current
 
     static let mirrorHint = String(localized: "Напишите на mirror@hdrezka.org, чтобы узнать актуальное зеркало, и введите его сюда.")
 
@@ -74,6 +78,22 @@ struct SettingsView: View {
                 Text("Бывает, сервер не отдаёт часть видео: картинка застывает, а звук идёт дальше. Тогда плеер сам загрузит это место заново, с той же скоростью, озвучкой и субтитрами.")
             }
 
+            Section {
+                Picker("Язык", selection: $language) {
+                    ForEach(AppLanguage.allCases) { Text($0.title).tag($0) }
+                }
+                .onChange(of: language) { _, value in AppLanguage.current = value }
+                if language != Self.launchLanguage {
+                    Button("Закрыть REZKA", action: closeApp)
+                }
+            } header: {
+                Text("Интерфейс")
+            } footer: {
+                Text(language == Self.launchLanguage
+                    ? "Названия и описания приходят с сайта и остаются на русском."
+                    : "Язык сменится, когда вы откроете REZKA снова.")
+            }
+
             ParentalSection(sheet: $parentalSheet)
 
             Section {
@@ -107,6 +127,14 @@ struct SettingsView: View {
             String(localized: "Неофициальный клиент HDrezka для Apple TV"),
             String(localized: "Разработчик: github.com/mrgsdev"),
         ].joined(separator: "\n")
+    }
+
+    /// tvOS has no way for an app to relaunch itself, so this only closes it, with everything saved.
+    private func closeApp() {
+        CookieVault.save()
+        WatchProgressStore.shared.persist()
+        WatchStats.shared.persist()
+        exit(0)
     }
 
     private func applyMirror() {
