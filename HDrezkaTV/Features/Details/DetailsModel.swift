@@ -104,6 +104,8 @@ final class DetailsModel {
         self.translator = translator
         guard details.isSeries else { return }
         if let seasons = seasonsByTranslator[translator.id] {
+            // Another dub's episodes may still be on their way; this one's are here.
+            isLoadingEpisodes = false
             episodesError = nil
             apply(seasons, postId: details.postId)
         } else {
@@ -117,9 +119,11 @@ final class DetailsModel {
         do {
             let seasons = try await RezkaClient.shared.seasons(postId: details.postId, translatorId: translator.id, favs: details.favs)
             seasonsByTranslator[translator.id] = seasons
+            // Another dub was picked meanwhile: its own episodes, loading or shown, are what counts.
             guard translator == self.translator else { return }
             apply(seasons, postId: details.postId)
         } catch where !error.isCancellation {
+            guard translator == self.translator else { return }
             episodesError = error
             AuthSession.shared.handle(error)
         } catch {}
