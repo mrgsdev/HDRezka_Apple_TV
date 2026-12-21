@@ -21,6 +21,8 @@ final class BookmarksModel {
         foldersError = nil
         do {
             folders = try await RezkaClient.shared.bookmarkFolders()
+            // Apart from the screen: counting may open the folders one by one.
+            Task { [folders] in await AchievementTracker.shared.noteBookmarks(in: folders) }
             if selectedFolder == nil { selectedFolderId = folders.first?.id }
         } catch where !error.isCancellation {
             foldersError = error
