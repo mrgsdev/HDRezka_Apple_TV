@@ -89,7 +89,7 @@ final class HomeModel {
         guard load == generation, !Task.isCancelled else { return }
         switch result {
         case let .success(items):
-            loaded[title] = items
+            loaded[title] = title == Self.continueTitle ? Self.unfinished(items) : items
             shelves = ([Self.continueTitle] + Self.sources.map(\.0)).compactMap { title in
                 loaded[title].flatMap { $0.isEmpty ? nil : Shelf(title: title, items: $0) }
             }
@@ -102,8 +102,19 @@ final class HomeModel {
 
     /// Re-reads only "continue watching", e.g. after the player closed.
     func refreshContinue() async {
-        guard !shelves.isEmpty, let items = try? await RezkaClient.shared.continueWatching() else { return }
-        setContinue(items)
+        guard !shelves.isEmpty else { return }
+        let items = try? await RezkaClient.shared.continueWatching()
+        // With no answer from the site, what is on the shelf may still have been watched to the end.
+        setContinue(Self.unfinished(items ?? shelves.first(where: \.isContinue)?.items ?? []))
+    }
+
+    /// Without the films this Apple TV has played to the end: the site keeps them in the list. Series
+    /// stay, their next episode is what goes on. A film started over comes back with its new position.
+    private static func unfinished(_ items: [MediaItem]) -> [MediaItem] {
+        items.filter { item in
+            guard let postId = RezkaParser.idFromPath(item.path) else { return true }
+            return WatchProgressStore.shared.entry(postId: postId, seasonId: nil, episodeId: nil)?.isFinished != true
+        }
     }
 
     func removeFromContinue(_ item: MediaItem) async {
