@@ -378,9 +378,11 @@ final class RezkaPlayerViewController: AVPlayerViewController {
         return max(entry.position - 3, 0)
     }
 
-    /// Clips under 3 minutes are teasers (e.g. premium quality on a free account), not the episode.
+    /// A clip under 3 minutes is the site's teaser, not the episode, when the quality or the dub needs
+    /// the Premium this account lacks. Otherwise it is an episode that short, watched like any other.
     private var isPreviewClip: Bool {
-        currentDuration > 0 && currentDuration < 180
+        guard !AuthSession.shared.isPremium, quality?.isPremium == true || request.translator.isPremium else { return false }
+        return currentDuration > 0 && currentDuration < 180
     }
 
     private func recordProgress(force: Bool = false, finished: Bool = false) {
