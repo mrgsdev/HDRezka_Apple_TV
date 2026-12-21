@@ -88,11 +88,9 @@ enum StreamDecoder {
     }
 
     /// Prefers the plain `.mp4` file over the `:hls:manifest.m3u8` wrapper: it seeks reliably in AVPlayer.
+    /// Only the wrapper goes: what follows it, such as an access key after `?`, is part of the link.
     private static func progressiveURL(_ string: String) -> URL? {
-        if let range = string.range(of: ".mp4") {
-            return URL(string: String(string[..<range.upperBound]))
-        }
-        return URL(string: string)
+        URL(string: string.replacingOccurrences(of: "\\.mp4:hls:[^/?#]*", with: ".mp4", options: .regularExpression))
     }
 
     /// Splits `[label]value,[label]value`; returns the plain label, the raw label HTML and the value.
