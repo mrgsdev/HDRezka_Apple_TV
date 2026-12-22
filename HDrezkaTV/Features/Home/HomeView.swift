@@ -237,6 +237,8 @@ struct HomeView: View {
 
     /// The section has just been opened from the menu: the time to bring it up to date.
     @State private var isOpening = true
+    @State private var wasAway = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ScrollView(.vertical) {
@@ -272,6 +274,14 @@ struct HomeView: View {
             let isOpening = isOpening
             self.isOpening = false
             if isOpening { await model.refresh() } else { await model.loadIfNeeded() }
+        }
+        .onChange(of: scenePhase) {
+            if scenePhase == .background {
+                wasAway = true
+            } else if scenePhase == .active, wasAway {
+                wasAway = false
+                Task { await model.refresh() }
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .watchHistoryChanged)) { _ in
             Task { await model.refreshContinue() }
