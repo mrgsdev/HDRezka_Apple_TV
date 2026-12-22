@@ -48,7 +48,7 @@ enum PlayerPresenter {
 
 /// Full-screen player: system transport bar plus quality/subtitle menus and a WebVTT overlay
 /// (HDrezka serves subtitles as separate files that AVPlayer cannot attach to an MP4 by itself).
-final class RezkaPlayerViewController: AVPlayerViewController {
+final class RezkaPlayerViewController: AVPlayerViewController, AVPlayerViewControllerDelegate {
     private var request: PlaybackRequest
     private var stream: StreamInfo?
     private var quality: StreamQuality?
@@ -60,6 +60,9 @@ final class RezkaPlayerViewController: AVPlayerViewController {
     private static let speedOptions: [Float] = [1, 1.25, 1.5, 1.75, 2]
 
     private let subtitleLabel = UILabel()
+    /// Where the subtitles sit: low over the picture, or above the timeline while it is on screen.
+    private var subtitleAtBottom: NSLayoutConstraint?
+    private var subtitleAboveControls: NSLayoutConstraint?
     private let spinner = UIActivityIndicatorView(style: .large)
 
     private var timeObserver: Any?
@@ -136,6 +139,7 @@ final class RezkaPlayerViewController: AVPlayerViewController {
         // The "Скорость" menu replaces the system speed control so all options sit side by side.
         speeds = []
         setUpOverlay()
+        delegate = self
         timeObserver = player?.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] time in
             MainActor.assumeIsolated { self?.tick(time.seconds) }
         }
@@ -523,6 +527,10 @@ final class RezkaPlayerViewController: AVPlayerViewController {
         spinner.translatesAutoresizingMaskIntoConstraints = false
         overlay.addSubview(spinner)
 
+        let atBottom = subtitleLabel.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -90)
+        subtitleAtBottom = atBottom
+        subtitleAboveControls = subtitleLabel.bottomAnchor.constraint(equalTo: unobscuredContentGuide.bottomAnchor, constant: -30)
+
         NSLayoutConstraint.activate([
             stillView.leadingAnchor.constraint(equalTo: overlay.leadingAnchor),
             stillView.trailingAnchor.constraint(equalTo: overlay.trailingAnchor),
@@ -530,10 +538,23 @@ final class RezkaPlayerViewController: AVPlayerViewController {
             stillView.bottomAnchor.constraint(equalTo: overlay.bottomAnchor),
             subtitleLabel.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
             subtitleLabel.leadingAnchor.constraint(greaterThanOrEqualTo: overlay.leadingAnchor, constant: 160),
-            subtitleLabel.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -90),
+            atBottom,
             spinner.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
             spinner.centerYAnchor.constraint(equalTo: overlay.centerYAnchor),
         ])
+    }
+
+    func playerViewController(
+        _ playerViewController: AVPlayerViewController,
+        willTransitionToVisibilityOfTransportBar visible: Bool,
+        with coordinator: any AVPlayerViewControllerAnimationCoordinator
+    ) {
+        coordinator.addCoordinatedAnimations({ [weak self] in
+            guard let self else { return }
+            (visible ? subtitleAtBottom : subtitleAboveControls)?.isActive = false
+            (visible ? subtitleAboveControls : subtitleAtBottom)?.isActive = true
+            contentOverlayView?.layoutIfNeeded()
+        })
     }
 
     private func showSubtitle(_ text: String?) {
