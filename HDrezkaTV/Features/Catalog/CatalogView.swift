@@ -153,6 +153,12 @@ struct ListingView: View {
     @State private var filter: CatalogFilter = .last
     @State private var loader = PagedLoader()
 
+    /// No sort to pick, no titles and no «Повторить»: then the footer holds the focus, so Back leaves the
+    /// page and not the app.
+    private var hasNothingToFocus: Bool {
+        !listing.isSortable && loader.error == nil && !loader.items.contains(where: ParentalControl.shared.allows)
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 50) {
@@ -169,6 +175,8 @@ struct ListingView: View {
 
                 MediaGrid(items: loader.items) { await loader.loadMore() }
                 PagedFooter(loader: loader, emptyText: listing.isSortable ? String(localized: "Здесь пока ничего нет. Попробуйте другую сортировку.") : "Здесь пока ничего нет")
+                    .focusable(hasNothingToFocus)
+                    .focusEffectDisabled()
             }
             .padding(.horizontal, 80)
             .padding(.vertical, 40)

@@ -24,7 +24,7 @@ struct DetailsView: View {
         ZStack {
             switch model.state {
             case .loading:
-                ProgressView()
+                LoadingPage()
             case let .failed(error):
                 ErrorStateView(error: error) { await model.load() }
             case let .loaded(details):
@@ -36,8 +36,8 @@ struct DetailsView: View {
         // screen ~2900pt tall and pushed the top of the scroll view off screen.
         .background { backdrop }
         .task { await model.loadIfNeeded() }
-        // While the page loads there is nothing focusable here, so focus stays on the previous
-        // screen; pull it onto the play button once that button exists.
+        // Focus goes from the spinner to whatever is ready first; pull it onto the play button once
+        // that button exists.
         .onChange(of: isPlayReady) { _, ready in
             guard ready, !didFocusPlay else { return }
             didFocusPlay = true

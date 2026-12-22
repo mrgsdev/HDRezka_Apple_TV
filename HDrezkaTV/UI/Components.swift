@@ -420,6 +420,17 @@ struct MediaGrid: View {
     }
 }
 
+/// A page with nothing on it yet. The spinner takes the focus: with nothing to focus, tvOS counts Back
+/// as leaving the app, not the page.
+struct LoadingPage: View {
+    var body: some View {
+        ProgressView()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .focusable()
+            .focusEffectDisabled()
+    }
+}
+
 struct ErrorStateView: View {
     let error: Error
     let retry: () async -> Void
