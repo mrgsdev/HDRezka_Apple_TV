@@ -12,8 +12,26 @@ enum StatsRoute: Hashable {
 @Observable
 final class StatsPeriod {
     var span = StatsView.Span.month
+    /// A day inside the month or year picked with the arrows; nil for the one under way.
+    private var picked: Date?
+
+    private let calendar = Calendar.current
+    private var unit: Calendar.Component { span == .month ? .month : .year }
+
     /// A day inside the month or year on screen.
-    var anchor = Date()
+    var anchor: Date { picked ?? Date() }
+
+    var isCurrent: Bool { calendar.isDate(anchor, equalTo: Date(), toGranularity: unit) }
+
+    /// November 2026, when «Итоги» began, or its year.
+    var isFirst: Bool { calendar.isDate(anchor, equalTo: WatchStats.firstDay, toGranularity: unit) }
+
+    func shift(_ step: Int) {
+        guard let day = calendar.date(byAdding: unit, value: step, to: anchor) else { return }
+        // Not before the first day: a year back from a January is one with nothing to its months, and the
+        // arrow went on through them without end.
+        picked = calendar.isDate(day, equalTo: Date(), toGranularity: unit) ? nil : max(day, WatchStats.firstDay)
+    }
 }
 
 /// «Итоги»: how much was watched in REZKA on this Apple TV over a month, a year or all along, by day
@@ -110,15 +128,15 @@ struct StatsView: View {
 
             if span != .all {
                 HStack(spacing: 16) {
-                    Button { shift(-1) } label: { Image(systemName: "chevron.left") }
-                        .disabled(isFirstPeriod)
+                    Button { period.shift(-1) } label: { Image(systemName: "chevron.left") }
+                        .disabled(period.isFirst)
                     Text(periodTitle)
                         .font(.title3.weight(.semibold))
                         .lineLimit(1)
                         .fixedSize()
                         .frame(minWidth: 280)
-                    Button { shift(1) } label: { Image(systemName: "chevron.right") }
-                        .disabled(isCurrentPeriod)
+                    Button { period.shift(1) } label: { Image(systemName: "chevron.right") }
+                        .disabled(period.isCurrent)
                 }
             }
             Spacer()
@@ -171,19 +189,6 @@ struct StatsView: View {
         case .all:
             return Span.all.title
         }
-    }
-
-    private var isCurrentPeriod: Bool {
-        calendar.isDate(anchor, equalTo: Date(), toGranularity: span == .month ? .month : .year)
-    }
-
-    /// November 2026, when «Итоги» began, or its year.
-    private var isFirstPeriod: Bool {
-        calendar.isDate(anchor, equalTo: WatchStats.firstDay, toGranularity: span == .month ? .month : .year)
-    }
-
-    private func shift(_ step: Int) {
-        period.anchor = calendar.date(byAdding: span == .month ? .month : .year, value: step, to: anchor) ?? anchor
     }
 
     // MARK: Summary
