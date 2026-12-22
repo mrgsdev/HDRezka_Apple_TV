@@ -332,7 +332,10 @@ final class RezkaPlayerViewController: AVPlayerViewController {
 
         if let stream {
             let qualities = stream.qualities.sorted { $0.rank > $1.rank }.map { option in
-                UIAction(title: option.isPremium ? "\(option.label) ★ Premium" : option.label, state: option == quality ? .on : .off) { [weak self] _ in
+                // Without Premium it would play only a teaser, and be the quality of every video after it.
+                let isLocked = option.isPremium && !AuthSession.shared.isPremium && option != quality
+                return UIAction(title: option.isPremium ? "\(option.label) ★ Premium" : option.label,
+                                attributes: isLocked ? .disabled : [], state: option == quality ? .on : .off) { [weak self] _ in
                     self?.switchQuality(option)
                 }
             }
