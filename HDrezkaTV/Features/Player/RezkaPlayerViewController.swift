@@ -57,6 +57,11 @@ final class RezkaPlayerViewController: AVPlayerViewController {
     private var loadedObservation: NSKeyValueObservation?
     /// How much of the video has loaded, for the line under the title; nil until known.
     private var loadedPercent: Int?
+    /// When the video ends at the speed used, for the same line; nil until its length is known.
+    private var endsAt: Date?
+    /// That line as the player has it.
+    private var shownLine: String?
+    private var clockTask: Task<Void, Never>?
     private var loadTask: Task<Void, Never>?
     private var subtitleTask: Task<Void, Never>?
     private var translatorTask: Task<Void, Never>?
@@ -110,6 +115,14 @@ final class RezkaPlayerViewController: AVPlayerViewController {
         timeObserver = player?.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] time in
             MainActor.assumeIsolated { self?.tick(time.seconds) }
         }
+        // Paused, nothing ticks, yet the end moves away with every minute.
+        clockTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(10))
+                guard let self else { return }
+                updateEndTime()
+            }
+        }
         load(startAt: request.startPosition)
         AchievementTracker.shared.noteStart()
     }
@@ -131,6 +144,7 @@ final class RezkaPlayerViewController: AVPlayerViewController {
         finishNoted = false
         lastTickTime = nil
         loadedPercent = nil
+        endsAt = nil
         spinner.startAnimating()
         cues = []
         subtitleLabel.attributedText = nil
@@ -170,6 +184,7 @@ final class RezkaPlayerViewController: AVPlayerViewController {
 
         let item = AVPlayerItem(url: fallback ? (quality.fallbackURL ?? quality.url) : quality.url)
         item.externalMetadata = metadata()
+        shownLine = subtitleLine
         watchdog?.attach(to: item)
         observe(item)
         player?.replaceCurrentItem(with: item)
@@ -229,8 +244,33 @@ final class RezkaPlayerViewController: AVPlayerViewController {
         let percent = seconds >= duration - 1 ? 100 : min(Int(seconds / duration * 100), 99)
         guard percent != loadedPercent else { return }
         loadedPercent = percent
+        refreshSubtitleLine()
+    }
+
+    /// When the video ends if it plays on at this speed.
+    private func updateEndTime() {
+        // Another quality or dub, or the video loading again, has no length until it is ready: the end stays.
+        let duration = currentDuration
+        guard duration > 0, !isTornDown else { return }
+        guard !isPreviewClip else {
+            endsAt = nil
+            refreshSubtitleLine()
+            return
+        }
+        let left = max(duration - (pendingSeek ?? currentPosition), 0)
+        let end = Date().addingTimeInterval(left / Double(speed))
+        // It wavers by a fraction of a second from tick to tick, which near a full minute would flip it.
+        if let endsAt, abs(end.timeIntervalSince(endsAt)) < 5 { return }
+        endsAt = end
+        refreshSubtitleLine()
+    }
+
+    private func refreshSubtitleLine() {
+        let line = subtitleLine
+        guard line != shownLine, let item = player?.currentItem else { return }
+        shownLine = line
         item.externalMetadata = item.externalMetadata.filter { $0.identifier != .iTunesMetadataTrackSubTitle }
-            + [metadataItem(.iTunesMetadataTrackSubTitle, subtitleLine as NSString)]
+            + [metadataItem(.iTunesMetadataTrackSubTitle, line as NSString)]
     }
 
     private func itemDidFinish() {
@@ -320,6 +360,7 @@ final class RezkaPlayerViewController: AVPlayerViewController {
         speed = rate
         player?.defaultRate = rate
         if let player, player.rate != 0 { player.rate = rate }
+        updateEndTime()
         rebuildMenus()
     }
 
@@ -483,6 +524,7 @@ final class RezkaPlayerViewController: AVPlayerViewController {
         if Date().timeIntervalSince(lastLocalSave) > 5 { recordProgress() }
         watchFrames(at: time)
         countWatched(upTo: time)
+        updateEndTime()
     }
 
     /// Adds the video that played since the last tick to «Итоги»; a jump or a pause adds nothing.
@@ -661,9 +703,10 @@ final class RezkaPlayerViewController: AVPlayerViewController {
         return items
     }
 
-    /// The episode and dub, then how much has loaded until all of it has.
+    /// The episode and dub, when it ends, then how much has loaded until all of it has.
     private var subtitleLine: String {
-        [episodeLabel ?? request.translator.name, loadedLine].compactMap { $0 }.joined(separator: " · ")
+        let end = endsAt.map { String(localized: "закончится в \($0.formatted(date: .omitted, time: .shortened))") }
+        return [episodeLabel ?? request.translator.name, end, loadedLine].compactMap { $0 }.joined(separator: " · ")
     }
 
     private var loadedLine: String? {
@@ -729,6 +772,7 @@ final class RezkaPlayerViewController: AVPlayerViewController {
         loadTask?.cancel()
         subtitleTask?.cancel()
         translatorTask?.cancel()
+        clockTask?.cancel()
         if let timeObserver { player?.removeTimeObserver(timeObserver) }
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         timeObserver = nil

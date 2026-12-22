@@ -5693,6 +5693,16 @@
         }
       }
     },
+    "закончится в %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ends at %@"
+          }
+        }
+      }
+    },
     "лайк": {
       "localizations": {
         "en": {
