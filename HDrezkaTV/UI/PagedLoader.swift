@@ -76,8 +76,8 @@ final class PagedLoader<Item: Identifiable & Sendable> where Item.ID == String {
                 let result = try await fetch(page + 1)
                 guard current == generation else { return }
                 page += 1
-                let known = Set(items.map(\.id))
-                let fresh = result.items.filter { !known.contains($0.id) }
+                var known = Set(items.map(\.id))
+                let fresh = result.items.filter { known.insert($0.id).inserted }
                 items += fresh
                 hasMore = result.hasMore && (!fresh.isEmpty || attempt < 5)
                 if !fresh.isEmpty || !hasMore { break }
