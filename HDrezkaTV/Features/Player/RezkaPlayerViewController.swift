@@ -59,7 +59,7 @@ final class RezkaPlayerViewController: AVPlayerViewController, AVPlayerViewContr
 
     private static let speedOptions: [Float] = [1, 1.25, 1.5, 1.75, 2]
 
-    private let subtitleLabel = UILabel()
+    private let subtitleView = SubtitleView()
     /// Where the subtitles sit: low over the picture, or above the timeline while it is on screen.
     private var subtitleAtBottom: NSLayoutConstraint?
     private var subtitleAboveControls: NSLayoutConstraint?
@@ -177,7 +177,7 @@ final class RezkaPlayerViewController: AVPlayerViewController, AVPlayerViewContr
         endsAt = nil
         spinner.startAnimating()
         cues = []
-        subtitleLabel.attributedText = nil
+        subtitleView.text = nil
         rebuildMenus()
 
         loadTask = Task { [weak self] in
@@ -495,7 +495,7 @@ final class RezkaPlayerViewController: AVPlayerViewController, AVPlayerViewContr
     private func selectSubtitle(_ track: SubtitleTrack?, remember: Bool = true) {
         subtitle = track
         cues = []
-        subtitleLabel.attributedText = nil
+        subtitleView.text = nil
         if remember { SubtitlePreference.current = track?.label }
         rebuildMenus()
 
@@ -517,27 +517,25 @@ final class RezkaPlayerViewController: AVPlayerViewController, AVPlayerViewContr
         stillView.translatesAutoresizingMaskIntoConstraints = false
         overlay.addSubview(stillView)
 
-        subtitleLabel.numberOfLines = 0
-        subtitleLabel.textAlignment = .center
-        subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
-        overlay.addSubview(subtitleLabel)
+        subtitleView.translatesAutoresizingMaskIntoConstraints = false
+        overlay.addSubview(subtitleView)
 
         spinner.color = .white
         spinner.hidesWhenStopped = true
         spinner.translatesAutoresizingMaskIntoConstraints = false
         overlay.addSubview(spinner)
 
-        let atBottom = subtitleLabel.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -90)
+        let atBottom = subtitleView.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -90)
         subtitleAtBottom = atBottom
-        subtitleAboveControls = subtitleLabel.bottomAnchor.constraint(equalTo: unobscuredContentGuide.bottomAnchor, constant: -30)
+        subtitleAboveControls = subtitleView.bottomAnchor.constraint(equalTo: unobscuredContentGuide.bottomAnchor, constant: -30)
 
         NSLayoutConstraint.activate([
             stillView.leadingAnchor.constraint(equalTo: overlay.leadingAnchor),
             stillView.trailingAnchor.constraint(equalTo: overlay.trailingAnchor),
             stillView.topAnchor.constraint(equalTo: overlay.topAnchor),
             stillView.bottomAnchor.constraint(equalTo: overlay.bottomAnchor),
-            subtitleLabel.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
-            subtitleLabel.leadingAnchor.constraint(greaterThanOrEqualTo: overlay.leadingAnchor, constant: 160),
+            subtitleView.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
+            subtitleView.leadingAnchor.constraint(greaterThanOrEqualTo: overlay.leadingAnchor, constant: 160),
             atBottom,
             spinner.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
             spinner.centerYAnchor.constraint(equalTo: overlay.centerYAnchor),
@@ -557,25 +555,6 @@ final class RezkaPlayerViewController: AVPlayerViewController, AVPlayerViewContr
         })
     }
 
-    private func showSubtitle(_ text: String?) {
-        guard let text else {
-            subtitleLabel.attributedText = nil
-            return
-        }
-        guard subtitleLabel.attributedText?.string != text else { return }
-        let shadow = NSShadow()
-        shadow.shadowColor = UIColor.black
-        shadow.shadowBlurRadius = 6
-        shadow.shadowOffset = CGSize(width: 0, height: 2)
-        subtitleLabel.attributedText = NSAttributedString(string: text, attributes: [
-            .font: UIFont.systemFont(ofSize: 48, weight: .semibold),
-            .foregroundColor: UIColor.white,
-            .strokeColor: UIColor.black,
-            .strokeWidth: -2.5,
-            .shadow: shadow,
-        ])
-    }
-
     // MARK: Progress
 
     private var currentPosition: Double {
@@ -589,7 +568,7 @@ final class RezkaPlayerViewController: AVPlayerViewController, AVPlayerViewContr
     }
 
     private func tick(_ time: Double) {
-        if !cues.isEmpty { showSubtitle(WebVTT.text(at: time, in: cues)) }
+        if !cues.isEmpty { subtitleView.text = WebVTT.text(at: time, in: cues) }
         if Date().timeIntervalSince(lastLocalSave) > 5 { recordProgress() }
         watchFrames(at: time)
         countWatched(upTo: time)
