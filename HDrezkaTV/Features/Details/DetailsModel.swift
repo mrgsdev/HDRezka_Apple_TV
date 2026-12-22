@@ -346,7 +346,8 @@ final class DetailsModel {
 
     // MARK: Playback
 
-    /// The episode the main button should play: the next unfinished one after the last watched.
+    /// The episode the main button should play: the next unfinished one after the last watched. After
+    /// the last of all it is that one again, with no place to go on from.
     func resumeEpisode(progress: WatchProgressStore) -> (episode: Episode, entry: WatchProgressStore.Entry?)? {
         guard let details else { return nil }
         let all = seasons.flatMap(\.episodes)
@@ -357,7 +358,7 @@ final class DetailsModel {
         if last.isFinished, index + 1 < all.count {
             return (all[index + 1], nil)
         }
-        return (all[index], last)
+        return (all[index], last.isFinished ? nil : last)
     }
 
     /// What the title is, for kid mode when the card did not say.
