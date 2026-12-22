@@ -68,7 +68,7 @@ struct LoginView: View {
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .onSubmit(applyMirror)
+                        .onSubmit { if applyMirror() { auth.refresh() } }
                     Text(SettingsView.mirrorHint)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -121,22 +121,22 @@ struct LoginView: View {
         .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 28))
     }
 
-    private func applyMirror() {
-        if let url = Mirror.normalize(mirror) {
-            Mirror.current = url
-            mirror = url.absoluteString
-            errorText = nil
-            auth.refresh()
-        } else {
+    /// False if what is typed is not an address: then the mirror stays as it was.
+    private func applyMirror() -> Bool {
+        guard let url = Mirror.normalize(mirror) else {
             errorText = String(localized: "Некорректный адрес зеркала")
+            return false
         }
+        Mirror.current = url
+        mirror = url.absoluteString
+        errorText = nil
+        return true
     }
 
     private func signIn() async {
         guard !isLoading, !email.isEmpty, !password.isEmpty else { return }
-        applyMirror()
+        guard applyMirror() else { return }
         isLoading = true
-        errorText = nil
         do {
             try await auth.login(email: email.trimmingCharacters(in: .whitespaces), password: password)
             password = ""
