@@ -44,6 +44,8 @@ struct MainTabView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var layout = MenuLayout.shared
     @State private var selection = MenuLayout.shared.launchSection.id
+    @State private var states = SectionStates()
+    @AppStorage("mirror") private var mirror = ""
 
     var body: some View {
         TabView(selection: $selection) {
@@ -62,18 +64,24 @@ struct MainTabView: View {
         .onAppear { if !onboardingSeen { showsTour = true } }
         .sheet(item: $release) { UpdateView(release: $0) }
         .task(id: scenePhase) { await announceUpdate() }
+        // Here, not in Bookmarks: the title may have been opened in another section.
+        .onReceive(NotificationCenter.default.publisher(for: .bookmarksChanged)) { _ in
+            states.bookmarks.isStale = true
+        }
+        // Nothing of the mirror before.
+        .onChange(of: mirror) { states = SectionStates() }
     }
 
     @ViewBuilder
     private func screen(_ section: MenuSection) -> some View {
         switch section {
-        case .home: HomeView()
-        case .search: SearchView()
-        case .roulette: RouletteView()
-        case let .catalog(section): CatalogView(section: section)
-        case .collections: CollectionsView()
-        case .bookmarks: BookmarksView()
-        case .stats: StatsView()
+        case .home: HomeView(model: states.home)
+        case .search: SearchView(model: states.search)
+        case .roulette: RouletteView(model: states.roulette)
+        case let .catalog(section): CatalogView(model: states.catalog(section))
+        case .collections: CollectionsView(loader: states.collections)
+        case .bookmarks: BookmarksView(model: states.bookmarks)
+        case .stats: StatsView(period: states.stats)
         }
     }
 

@@ -126,21 +126,25 @@ struct BookmarksView: View {
         case create, rename
     }
 
-    @State private var model = BookmarksModel()
+    @Bindable var model: BookmarksModel
+
+    /// The section has just been opened from the menu: the time to bring an old list up to date.
+    @State private var isOpening = true
     @State private var editor: Editor?
     @State private var folderName = ""
     @State private var confirmDelete = false
 
     var body: some View {
-        ScrollView {
+        @Bindable var loader = model.loader
+        SectionScrollView(place: $loader.place) { focus in
             VStack(alignment: .leading, spacing: 50) {
                 if !model.folders.isEmpty {
                     folderBar
                 }
 
-                MediaGrid(items: model.loader.items, onReachEnd: { await model.loader.loadMore() }, actions: actions(for:))
+                MediaGrid(loader: loader, focus: focus, actions: actions(for:))
                 if model.selectedFolderId != nil {
-                    PagedFooter(loader: model.loader, emptyText: String(localized: "В этой папке пока пусто. Добавляйте сюда фильмы и сериалы кнопкой «В закладки» в их карточке."))
+                    PagedFooter(loader: loader, emptyText: String(localized: "В этой папке пока пусто. Добавляйте сюда фильмы и сериалы кнопкой «В закладки» в их карточке."))
                 }
             }
             .padding(.horizontal, 80)
@@ -167,11 +171,10 @@ struct BookmarksView: View {
         .task(id: model.selectedFolderId) {
             await model.showSelectedFolder()
         }
-        .onReceive(NotificationCenter.default.publisher(for: .bookmarksChanged)) { _ in
-            model.isStale = true
-        }
         .onAppear {
-            guard model.isStale else { return }
+            let isOpening = isOpening
+            self.isOpening = false
+            guard model.isStale || (isOpening && model.loader.isOld) else { return }
             model.isStale = false
             Task { await model.reload() }
         }

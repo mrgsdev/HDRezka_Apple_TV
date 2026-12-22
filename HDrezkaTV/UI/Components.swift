@@ -90,6 +90,8 @@ struct PosterCard: View {
     var width: CGFloat = 250
     /// Shown on a long press; no menu when empty.
     var actions: [CardAction] = []
+    /// Set where the page comes back to the card that had the focus.
+    var focus: FocusState<String?>.Binding?
 
     @FocusState private var isFocused: Bool
     /// The site's card for the title, shown once the poster has kept the focus a moment; the screen
@@ -115,7 +117,8 @@ struct PosterCard: View {
                     }
             }
             .buttonStyle(.card)
-            .focused($isFocused))
+            .focused($isFocused)
+            .place(item.id, in: focus))
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.title)
@@ -377,10 +380,11 @@ struct MediaRow: View {
 
 /// A vertical grid of posters that asks for more when its last item appears.
 struct MediaGrid: View {
-    let items: [MediaItem]
-    var onReachEnd: () async -> Void = {}
-    /// After onReachEnd so a trailing closure keeps meaning onReachEnd.
+    let loader: PagedLoader<MediaItem>
+    var focus: FocusState<String?>.Binding?
     var actions: (MediaItem) -> [CardAction] = { _ in [] }
+
+    private var items: [MediaItem] { loader.items }
 
     /// Without what kid mode hides.
     private var visible: [MediaItem] { items.filter(ParentalControl.shared.allows) }
@@ -398,10 +402,10 @@ struct MediaGrid: View {
             } else {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 60) {
                     ForEach(visible) { item in
-                        PosterCard(item: item, actions: actions(item))
+                        PosterCard(item: item, actions: actions(item), focus: focus)
                             .onAppear {
                                 if item.id == visible.last?.id {
-                                    Task { await onReachEnd() }
+                                    Task { await loader.loadMore() }
                                 }
                             }
                     }
@@ -413,7 +417,7 @@ struct MediaGrid: View {
         .task(id: items.count) {
             guard ParentalControl.shared.isOn, !items.isEmpty, visible.count < 12, extraPages < Self.maxExtraPages else { return }
             extraPages += 1
-            await onReachEnd()
+            await loader.loadMore()
             // The list ended: nothing more to wait for.
             if !items.isEmpty, visible.isEmpty { extraPages = Self.maxExtraPages }
         }

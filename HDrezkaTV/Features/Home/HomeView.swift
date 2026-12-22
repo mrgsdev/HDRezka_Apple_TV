@@ -54,14 +54,16 @@ final class HomeModel {
     }
 
     private(set) var shelves: [Shelf] = []
-    private(set) var isLoading = false
     private(set) var error: Error?
     var removalError: String?
     private(set) var newestSection = NewestSection.saved
     private(set) var isLoadingNewest = false
-    /// Bumped per load so a superseded or cancelled load never overwrites a newer result.
-    private var generation = 0
-    /// What the current load has brought so far, by shelf title.
+    /// The load on its way, in a task of its own: a view cancels its tasks as it goes, and Home would
+    /// be left with half of its shelves.
+    @ObservationIgnored private var loading: Task<Void, Never>?
+    /// When all the shelves came; nil until they have.
+    @ObservationIgnored private var loadedAt: Date?
+    /// What has come so far, by shelf title.
     @ObservationIgnored private var loaded: [String: [MediaItem]] = [:]
     @ObservationIgnored private var firstError: Error?
     /// The section the current load asked for the newest shelf.
@@ -96,47 +98,59 @@ final class HomeModel {
         if shelves.isEmpty { await load() }
     }
 
-    func load() async {
-        // SwiftUI may start and immediately cancel this task on first layout; don't send that burst.
-        try? await Task.sleep(for: .milliseconds(150))
-        guard !Task.isCancelled else { return }
+    /// What was watched elsewhere meanwhile, or every shelf once they have been here for long.
+    func refresh() async {
+        if loadedAt == nil || SectionStates.isOld(loadedAt) {
+            await load()
+        } else {
+            await refreshContinue()
+        }
+    }
 
-        generation += 1
-        let current = generation
-        isLoading = true
+    /// Loads every shelf, or waits for the load already on its way.
+    func load() async {
+        if loading == nil {
+            loading = Task {
+                await loadShelves()
+                loading = nil
+            }
+        }
+        await loading?.value
+    }
+
+    private func loadShelves() async {
         error = nil
-        loaded = [:]
         firstError = nil
         let newest = newestSection
         loadingSection = newest
 
-        // Shelves appear as they arrive; RezkaClient limits how many requests run at once.
+        // Shelves appear as they arrive, each in place of the one before; RezkaClient limits how many
+        // requests run at once.
         // Each result goes through `receive` on the model: collected in locals captured by the group's
         // closure instead, results got lost in optimized (Release) builds and the home stayed empty.
         await withTaskGroup(of: Void.self) { group in
             group.addTask {
-                await self.receive(Self.continueTitle, load: current) { try await RezkaClient.shared.continueWatching() }
+                await self.receive(Self.continueTitle) { try await RezkaClient.shared.continueWatching() }
             }
             for (title, source) in Self.sources {
                 group.addTask {
-                    await self.receive(title, load: current) { try await source.items(newest: newest) }
+                    await self.receive(title) { try await source.items(newest: newest) }
                 }
             }
         }
 
-        guard current == generation, !Task.isCancelled else { return }
-        if shelves.isEmpty, let firstError {
-            error = firstError
+        if let firstError {
+            if shelves.isEmpty { error = firstError }
             AuthSession.shared.handle(firstError)
+        } else {
+            loadedAt = Date()
         }
-        isLoading = false
     }
 
     /// Fetches one shelf and puts it in place, keeping the shelves in their fixed order.
-    private func receive(_ title: String, load: Int, _ fetch: @Sendable () async throws -> [MediaItem]) async {
+    private func receive(_ title: String, _ fetch: @Sendable () async throws -> [MediaItem]) async {
         let result: Result<[MediaItem], Error>
         do { result = .success(try await fetch()) } catch { result = .failure(error) }
-        guard load == generation, !Task.isCancelled else { return }
         switch result {
         case let .success(items):
             // Another section was picked meanwhile and is in already: this answer is for the one before.
@@ -219,7 +233,10 @@ final class HomeModel {
 }
 
 struct HomeView: View {
-    @State private var model = HomeModel()
+    @Bindable var model: HomeModel
+
+    /// The section has just been opened from the menu: the time to bring it up to date.
+    @State private var isOpening = true
 
     var body: some View {
         ScrollView(.vertical) {
@@ -251,7 +268,11 @@ struct HomeView: View {
                 KidModeEmptyView()
             }
         }
-        .task { await model.loadIfNeeded() }
+        .task {
+            let isOpening = isOpening
+            self.isOpening = false
+            if isOpening { await model.refresh() } else { await model.loadIfNeeded() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .watchHistoryChanged)) { _ in
             Task { await model.refreshContinue() }
         }

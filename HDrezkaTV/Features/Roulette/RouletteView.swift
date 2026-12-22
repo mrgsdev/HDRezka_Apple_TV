@@ -3,7 +3,7 @@ import SwiftUI
 /// "Что посмотреть?": a reel of posters that spins to a random title, or shows one at once, with what
 /// it landed on and buttons to watch it or roll again.
 struct RouletteView: View {
-    @State private var model = RouletteModel()
+    @Bindable var model: RouletteModel
     /// Picks at once instead of spinning the reel; remembered on this Apple TV.
     @AppStorage("rouletteWithoutAnimation") private var withoutAnimation = false
     @State private var choosing: Choice?
