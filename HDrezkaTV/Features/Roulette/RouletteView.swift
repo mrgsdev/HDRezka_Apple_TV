@@ -220,8 +220,14 @@ struct RouletteView: View {
             // Nothing to roll from until the first list has come, unless it failed and a roll should retry.
             .disabled(model.isBusy || (model.reel.isEmpty && model.error == nil))
 
-            Toggle("Без анимации", isOn: $withoutAnimation)
-                .fixedSize()
+            // Not a Toggle: tvOS writes its state as "On" even when everything else is in Russian.
+            Button { withoutAnimation.toggle() } label: {
+                HStack(spacing: 24) {
+                    Text("Без анимации")
+                    Text(withoutAnimation ? "Вкл." : "Выкл.")
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
     }
 }
