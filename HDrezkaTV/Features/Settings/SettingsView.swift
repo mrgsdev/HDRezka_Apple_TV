@@ -114,7 +114,6 @@ struct SettingsView: View {
                 Button("О приложении") { showAbout = true }
             }
         }
-        .navigationTitle("Настройки")
         .fullScreenCover(item: $parentalSheet) { mode in
             ParentalSheet(mode: mode)
         }
