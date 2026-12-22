@@ -31,6 +31,9 @@ final class SectionStates {
 struct SectionScrollView<Content: View>: View {
     /// The card's id, kept with the section.
     @Binding var place: String?
+    /// For a list that can lose cards while a page is open over it; see `refocuses`.
+    var update: @MainActor () async -> Void = {}
+    var next: @MainActor (String) -> String? = { _ in nil }
     /// Takes the focus of the cards, for each to say which one it is.
     @ViewBuilder let content: (FocusState<String?>.Binding) -> Content
 
@@ -51,6 +54,7 @@ struct SectionScrollView<Content: View>: View {
                 }
         }
         .onChange(of: focused) { if let focused { place = focused } }
+        .refocuses($focused, from: place, after: update, to: next)
     }
 }
 
@@ -60,6 +64,22 @@ extension View {
     func onPageClosed(perform action: @escaping @MainActor () async -> Void) -> some View {
         onReceive(NotificationCenter.default.publisher(for: .pageClosed)) { _ in
             Task { await action() }
+        }
+    }
+
+    /// Brings a section up to date when a page over it closes, and moves the focus on if the card the page
+    /// was opened from is gone: tvOS would leave it on the missing card, with nothing lit.
+    /// - Parameter next: The card to go to in place of this one; nil while it is still there.
+    func refocuses(
+        _ focused: FocusState<String?>.Binding, from place: String?,
+        after update: @escaping @MainActor () async -> Void = {}, to next: @escaping @MainActor (String) -> String?
+    ) -> some View {
+        onPageClosed {
+            async let updated: Void = update()
+            // Long enough for the page to slide away.
+            try? await Task.sleep(for: .milliseconds(500))
+            await updated
+            if let place, let card = next(place) { focused.wrappedValue = card }
         }
     }
 

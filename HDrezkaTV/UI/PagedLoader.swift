@@ -66,6 +66,42 @@ final class PagedLoader<Item: Identifiable & Sendable> where Item.ID == String {
         await loading?.value
     }
 
+    /// Loads the pages here so far anew and puts them in place of the old at once, so that the list keeps
+    /// its place and does not blink.
+    func reload() async {
+        await loading?.value
+        guard loading == nil, let fetch, page > 0 else { return await loadMore() }
+        loading = Task { [generation] in await reload(fetch, generation: generation) }
+        await loading?.value
+    }
+
+    private func reload(_ fetch: (Int) async throws -> Page<Item>, generation current: Int) async {
+        guard current == generation else { return }
+        var fresh: [Item] = []
+        var known: Set<String> = []
+        var count = 0
+        var more = true
+        do {
+            while more, count < page {
+                let result = try await fetch(count + 1)
+                guard current == generation else { return }
+                count += 1
+                fresh += result.items.filter { known.insert($0.id).inserted }
+                more = result.hasMore
+            }
+            items = fresh
+            page = count
+            hasMore = more
+            error = nil
+            loadedAt = Date()
+        } catch {
+            guard current == generation else { return }
+            // The old list stays.
+            AuthSession.shared.handle(error)
+        }
+        loading = nil
+    }
+
     private func load(_ fetch: (Int) async throws -> Page<Item>, generation current: Int) async {
         guard current == generation else { return }
         if loadedAt == nil { loadedAt = Date() }

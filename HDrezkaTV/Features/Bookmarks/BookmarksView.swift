@@ -31,12 +31,12 @@ final class BookmarksModel {
         isLoadingFolders = false
     }
 
-    func showSelectedFolder(force: Bool = false) async {
+    func showSelectedFolder() async {
         guard let folder = selectedFolderId else {
             loader.clear()
             return
         }
-        guard force || loader.key != folder else { return }
+        guard loader.key != folder else { return }
         loader.reset(key: folder) { page in
             try await RezkaClient.shared.bookmarks(folder: folder, page: page)
         }
@@ -44,8 +44,10 @@ final class BookmarksModel {
     }
 
     func reload() async {
+        isStale = false
         await loadFolders()
-        await showSelectedFolder(force: true)
+        // Another folder on screen by now loads on its own.
+        if loader.key == selectedFolderId { await loader.reload() }
     }
 
     // MARK: Folders
@@ -136,10 +138,10 @@ struct BookmarksView: View {
 
     var body: some View {
         @Bindable var loader = model.loader
-        SectionScrollView(place: $loader.place) { focus in
+        SectionScrollView(place: $loader.place, update: { if model.isStale { await model.reload() } }, next: card(after:)) { focus in
             VStack(alignment: .leading, spacing: 50) {
                 if !model.folders.isEmpty {
-                    folderBar
+                    folderBar(focus)
                 }
 
                 MediaGrid(loader: loader, focus: focus, actions: actions(for:))
@@ -175,7 +177,6 @@ struct BookmarksView: View {
             let isOpening = isOpening
             self.isOpening = false
             guard model.isStale || (isOpening && model.loader.isOld) else { return }
-            model.isStale = false
             Task { await model.reload() }
         }
         .alert(editor == .rename ? "Переименовать папку" : "Новая папка", isPresented: Binding(
@@ -217,7 +218,7 @@ struct BookmarksView: View {
         }
     }
 
-    private var folderBar: some View {
+    private func folderBar(_ focus: FocusState<String?>.Binding) -> some View {
         ScrollView(.horizontal) {
             HStack(spacing: 24) {
                 ForEach(model.folders) { folder in
@@ -234,6 +235,7 @@ struct BookmarksView: View {
                             }
                         }
                     }
+                    .place(folder.id, in: focus)
                 }
 
                 if let folder = model.selectedFolder {
@@ -263,6 +265,13 @@ struct BookmarksView: View {
         }
         .scrollClipDisabled()
         .focusSection()
+    }
+
+    /// The first title of the folder once this one is gone from it, or the folder itself when it is empty.
+    private func card(after place: String) -> String? {
+        let titles = model.loader.items.filter(ParentalControl.shared.allows).map(\.id)
+        guard !titles.contains(place), !model.folders.contains(where: { $0.id == place }) else { return nil }
+        return titles.first ?? model.selectedFolderId
     }
 
     /// Long-press menu on a poster: remove it from the folder or move it to another one.

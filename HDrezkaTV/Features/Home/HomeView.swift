@@ -279,7 +279,7 @@ struct HomeView: View {
             if isOpening { await model.refresh() } else { await model.loadIfNeeded() }
         }
         .onChange(of: focused) { if let focused { place = focused } }
-        .onPageClosed(perform: refocus)
+        .refocuses($focused, from: place, to: card(after:))
         .onChange(of: scenePhase) {
             if scenePhase == .background {
                 wasAway = true
@@ -301,17 +301,15 @@ struct HomeView: View {
         }
     }
 
-    /// Finds the focus another card when the one it comes back to from a title page is gone, as a film
-    /// watched to the end is from Continue Watching. tvOS would leave it on the missing card.
-    private func refocus() async {
-        // Long enough for the page to slide away.
-        try? await Task.sleep(for: .milliseconds(500))
-        let cards = model.shelves.map { shelf in
+    /// The first card of the same shelf, else of Home, once this one is gone, as a film watched to the end
+    /// is from Continue Watching.
+    private func card(after place: String) -> String? {
+        let shelves = model.shelves.map { shelf in
             shelf.items.filter(ParentalControl.shared.allows).map { MediaRow.cardID($0, on: shelf.id) }
         }
-        guard let place, !cards.joined().contains(place) else { return }
-        let shelf = model.shelves.firstIndex { place.hasPrefix($0.id + "|") }.flatMap { cards[$0].first }
-        focused = shelf ?? cards.joined().first
+        guard !shelves.joined().contains(place) else { return nil }
+        let same = model.shelves.firstIndex { place.hasPrefix($0.id + "|") }
+        return same.flatMap { shelves[$0].first } ?? shelves.joined().first
     }
 }
 
