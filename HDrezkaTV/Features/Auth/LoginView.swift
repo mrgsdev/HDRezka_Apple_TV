@@ -20,6 +20,7 @@ struct LoginView: View {
                 Text("Войдите в свой аккаунт HDrezka, чтобы смотреть фильмы и сериалы на Apple TV.")
                     .font(.title3)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 phoneLoginCard
             }
             .frame(maxWidth: 820, alignment: .leading)
@@ -116,6 +117,7 @@ struct LoginView: View {
             }
         }
         .padding(28)
+        .fixedSize(horizontal: false, vertical: true)
         .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 28))
     }
 
