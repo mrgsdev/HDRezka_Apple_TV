@@ -7,9 +7,12 @@ struct PlaybackRequest {
     let title: String
     let posterURL: URL?
     let favs: String
-    let translator: Translator
+    /// The dub that plays; the player changes it when another is picked there.
+    var translator: Translator
+    /// Every dub of the title, for the player's own menu.
+    var translators: [Translator] = []
     /// All seasons for this translator; used for "next episode".
-    let seasons: [Season]
+    var seasons: [Season]
     var seasonId: String?
     var episodeId: String?
     /// nil resumes from the saved position, 0 starts over.
@@ -56,6 +59,7 @@ final class RezkaPlayerViewController: AVPlayerViewController {
     private var loadedPercent: Int?
     private var loadTask: Task<Void, Never>?
     private var subtitleTask: Task<Void, Never>?
+    private var translatorTask: Task<Void, Never>?
     private var remoteSaveTask: Task<Void, Never>?
 
     private var pendingSeek: Double?
@@ -66,6 +70,11 @@ final class RezkaPlayerViewController: AVPlayerViewController {
     /// For «Итоги»: where the last tick was, and whether this episode has counted as watched to the end.
     private var lastTickTime: Double?
     private var finishNoted = false
+
+    /// The dub the player was opened with: the title's page hears of another one when it closes.
+    private let openedWith: Translator
+    /// Dubs found to lack the episode that plays, by id; greyed out in the menu.
+    private var translatorsWithoutEpisode: Set<String> = []
 
     private static let log = Logger(subsystem: "com.mrgsdev.hdrezkatv", category: "player")
     /// Reloads of a frozen picture allowed within `recoveryWindow` seconds.
@@ -83,6 +92,7 @@ final class RezkaPlayerViewController: AVPlayerViewController {
 
     init(request: PlaybackRequest) {
         self.request = request
+        openedWith = request.translator
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -113,7 +123,11 @@ final class RezkaPlayerViewController: AVPlayerViewController {
 
     private func load(startAt: Double?) {
         loadTask?.cancel()
+        translatorTask?.cancel()
+        translatorsWithoutEpisode = []
         resetRecovery()
+        // The last episode's qualities, dubs and subtitles are not this one's: no menus until its own come.
+        stream = nil
         finishNoted = false
         lastTickTime = nil
         loadedPercent = nil
@@ -246,6 +260,10 @@ final class RezkaPlayerViewController: AVPlayerViewController {
             }
             items.append(UIMenu(title: String(localized: "Качество"), image: UIImage(systemName: "slider.horizontal.3"), options: .singleSelection, children: qualities))
 
+            if request.translators.count > 1 {
+                items.append(UIMenu(title: String(localized: "Озвучка"), image: UIImage(systemName: "person.wave.2"), options: .singleSelection, children: request.translators.map(dubAction)))
+            }
+
             if !stream.subtitles.isEmpty {
                 var tracks = [UIAction(title: String(localized: "Выключены"), state: subtitle == nil ? .on : .off) { [weak self] _ in
                     self?.selectSubtitle(nil)
@@ -275,6 +293,20 @@ final class RezkaPlayerViewController: AVPlayerViewController {
         transportBarCustomMenuItems = items
     }
 
+    /// A dub in the menu, greyed out when it can't play this episode here.
+    private func dubAction(_ translator: Translator) -> UIAction {
+        let isCurrent = translator == request.translator
+        let lacksEpisode = translatorsWithoutEpisode.contains(translator.id)
+        // Without Premium it would play only a teaser, from wherever the film is now.
+        let isLocked = translator.isPremium && !AuthSession.shared.isPremium
+        // The mark goes first: a long name is cut off at its end.
+        let title = lacksEpisode ? String(localized: "Нет этой серии · \(translator.name)")
+            : translator.isPremium ? "★ Premium · \(translator.name)" : translator.name
+        return UIAction(title: title, attributes: !isCurrent && (lacksEpisode || isLocked) ? .disabled : [], state: isCurrent ? .on : .off) { [weak self] _ in
+            self?.switchTranslator(translator)
+        }
+    }
+
     private func switchQuality(_ option: StreamQuality) {
         guard option != quality else { return }
         QualityPreference.current = option.label
@@ -293,6 +325,71 @@ final class RezkaPlayerViewController: AVPlayerViewController {
 
     private static func speedLabel(_ rate: Float) -> String {
         rate == 1 ? String(localized: "Обычная") : rate.formatted() + "×"
+    }
+
+    // MARK: Dubs
+
+    /// Plays the same episode or film in another dub, from where it is now, at the same speed and with
+    /// the same subtitles. A series' dub has its episodes looked up first: should it lack this one, the
+    /// player says so and the dub on screen plays on. So it does when the site gives nothing.
+    private func switchTranslator(_ translator: Translator) {
+        translatorTask?.cancel()
+        // Picked back while another was on its way: this one never stopped.
+        guard translator != request.translator, stream != nil, !isTornDown else {
+            spinner.stopAnimating()
+            return
+        }
+        spinner.startAnimating()
+        let request = request
+        translatorTask = Task { [weak self] in
+            do {
+                var seasons = request.seasons
+                if let seasonId = request.seasonId, let episodeId = request.episodeId {
+                    seasons = try await RezkaClient.shared.seasons(postId: request.postId, translatorId: translator.id, favs: request.favs)
+                    try Task.checkCancellation()
+                    guard seasons.contains(where: { $0.id == seasonId && $0.episodes.contains { $0.id == episodeId } }) else {
+                        self?.translatorsWithoutEpisode.insert(translator.id)
+                        self?.keepDub(String(localized: "В озвучке «\(translator.name)» нет этой серии"))
+                        return
+                    }
+                }
+                let stream = try await RezkaClient.shared.stream(
+                    postId: request.postId,
+                    translator: translator,
+                    seasonId: request.seasonId,
+                    episodeId: request.episodeId,
+                    favs: request.favs
+                )
+                try Task.checkCancellation()
+                guard let self, !isTornDown else { return }
+                // The same quality when the dub has it, else as at the start.
+                guard let quality = stream.qualities.first(where: { $0.label == self.quality?.label && (!$0.isPremium || AuthSession.shared.isPremium) })
+                    ?? QualityPreference.pick(from: stream.qualities, allowPremium: AuthSession.shared.isPremium)
+                else { throw RezkaError.noStreams }
+                // From where it is headed when it is still on its way to the place it resumes at.
+                let position = pendingSeek ?? currentPosition
+                // The old dub's place is saved under it before the new one takes over.
+                recordProgress(force: true)
+                resetRecovery()
+                self.request.translator = translator
+                self.request.seasons = seasons
+                self.stream = stream
+                // Out of a pause too, like another quality: a video that never played takes no presses on tvOS.
+                play(quality, at: position)
+                restoreSubtitle()
+            } catch where error.isCancellation {
+            } catch {
+                AuthSession.shared.handle(error)
+                self?.keepDub(String(localized: "Не удалось включить озвучку «\(translator.name)»"), error.localizedDescription)
+            }
+        }
+    }
+
+    /// The dub on screen plays on: the menu marks it again, and a note says why.
+    private func keepDub(_ title: String, _ message: String? = nil) {
+        spinner.stopAnimating()
+        rebuildMenus()
+        showNote(title, message)
     }
 
     // MARK: Subtitles
@@ -503,7 +600,10 @@ final class RezkaPlayerViewController: AVPlayerViewController {
             Self.log.error("Picture frozen at \(position, privacy: .public) s again after \(Self.maxRecoveries) reloads; giving up")
             endRecovery()
             recoveryGaveUp = true
-            showRecoveryNote()
+            showNote(
+                String(localized: "Видео несколько раз застывало"),
+                String(localized: "Сервер отвечает медленно. Выберите качество пониже или откройте видео заново.")
+            )
             return
         }
         let fallback = recoveries.count >= 2 && quality.fallbackURL != nil ? !usingFallback : usingFallback
@@ -526,17 +626,6 @@ final class RezkaPlayerViewController: AVPlayerViewController {
         endRecovery()
         recoveryGaveUp = false
         recoveries = []
-    }
-
-    private func showRecoveryNote() {
-        guard presentedViewController == nil else { return }
-        let alert = UIAlertController(
-            title: String(localized: "Видео несколько раз застывало"),
-            message: String(localized: "Сервер отвечает медленно. Выберите качество пониже или откройте видео заново."),
-            preferredStyle: .alert
-        )
-        alert.addAction(UIAlertAction(title: String(localized: "Понятно"), style: .cancel))
-        present(alert, animated: true)
     }
 
     // MARK: Episodes
@@ -613,10 +702,24 @@ final class RezkaPlayerViewController: AVPlayerViewController {
         present(alert, animated: true)
     }
 
+    /// A note over the video, which plays on. A menu still closing would swallow it, so it waits for that.
+    private func showNote(_ title: String, _ message: String?) {
+        Task { [weak self] in
+            for _ in 0..<10 where self?.presentedViewController != nil { try? await Task.sleep(for: .milliseconds(300)) }
+            guard let self, !isTornDown, presentedViewController == nil else { return }
+            let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: String(localized: "Понятно"), style: .cancel))
+            present(alert, animated: true)
+        }
+    }
+
     private func finish() {
         guard !isTornDown else { return }
         isTornDown = true
         recordProgress(force: true)
+        if request.translator != openedWith {
+            NotificationCenter.default.post(name: .dubChangedInPlayer, object: nil, userInfo: ["postId": request.postId, "translatorId": request.translator.id])
+        }
         // Once the final position reaches the site, let "continue watching" refresh.
         let save = remoteSaveTask
         Task {
@@ -625,6 +728,7 @@ final class RezkaPlayerViewController: AVPlayerViewController {
         }
         loadTask?.cancel()
         subtitleTask?.cancel()
+        translatorTask?.cancel()
         if let timeObserver { player?.removeTimeObserver(timeObserver) }
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         timeObserver = nil

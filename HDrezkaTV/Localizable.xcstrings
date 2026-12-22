@@ -747,6 +747,16 @@
         }
       }
     },
+    "В озвучке «%@» нет этой серии": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” doesn’t have this episode"
+          }
+        }
+      }
+    },
     "В ролях: %@": {
       "localizations": {
         "en": {
@@ -2785,6 +2795,16 @@
         }
       }
     },
+    "Не удалось включить озвучку «%@»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t switch to “%@”"
+          }
+        }
+      }
+    },
     "Не удалось войти. Проверьте email и пароль.": {
       "localizations": {
         "en": {
@@ -3051,6 +3071,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Without Season %@"
+          }
+        }
+      }
+    },
+    "Нет этой серии · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No such episode · %@"
           }
         }
       }

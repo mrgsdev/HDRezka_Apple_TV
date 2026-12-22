@@ -534,6 +534,8 @@ final class RezkaClient {
 extension Notification.Name {
     /// Posted when playback progress may have changed the site's "continue watching" list.
     static let watchHistoryChanged = Notification.Name("watchHistoryChanged")
+    /// The player closed in another dub than it was opened with: `postId` and `translatorId`.
+    static let dubChangedInPlayer = Notification.Name("dubChangedInPlayer")
     /// Posted when bookmarks were changed outside the bookmarks screen, e.g. on a details page.
     static let bookmarksChanged = Notification.Name("bookmarksChanged")
 }

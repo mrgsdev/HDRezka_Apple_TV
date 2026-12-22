@@ -46,6 +46,9 @@ struct DetailsView: View {
                 isPlayFocused = true
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .dubChangedInPlayer)) { note in
+            Task { await model.dubChanged(note) }
+        }
         .sheet(isPresented: $isRatingShown) {
             RatingSheet(title: model.details?.title ?? item.title) { score in
                 Task { await model.rate(score) }
