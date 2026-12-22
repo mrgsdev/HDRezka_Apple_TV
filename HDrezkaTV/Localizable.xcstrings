@@ -1053,6 +1053,16 @@
         }
       }
     },
+    "Все новинки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All New"
+          }
+        }
+      }
+    },
     "Все страны": {
       "localizations": {
         "en": {
@@ -2025,6 +2035,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hooked"
+          }
+        }
+      }
+    },
+    "Здесь пока ничего нет.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing here yet."
           }
         }
       }
@@ -3151,6 +3171,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "New Achievement"
+          }
+        }
+      }
+    },
+    "Новые аниме": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Anime"
+          }
+        }
+      }
+    },
+    "Новые мультфильмы": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Cartoons"
+          }
+        }
+      }
+    },
+    "Новые сериалы": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Series"
+          }
+        }
+      }
+    },
+    "Новые фильмы": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Movies"
           }
         }
       }

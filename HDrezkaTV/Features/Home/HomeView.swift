@@ -1,5 +1,47 @@
 import SwiftUI
 
+/// What the "Новые фильмы, сериалы, мультфильмы и аниме" shelf shows; its title picks one section, as
+/// on the site. The raw values are the site's own ids for its slider.
+enum NewestSection: Int, CaseIterable, Identifiable {
+    case all = 0
+    case films = 1
+    case series = 2
+    case cartoons = 3
+    case anime = 82
+
+    var id: Int { rawValue }
+
+    /// In the menu.
+    var title: String {
+        switch self {
+        case .all: String(localized: "Все новинки")
+        case .films: String(localized: "Фильмы")
+        case .series: String(localized: "Сериалы")
+        case .cartoons: String(localized: "Мультфильмы")
+        case .anime: String(localized: "Аниме")
+        }
+    }
+
+    /// Over the shelf.
+    var shelfTitle: String {
+        switch self {
+        case .all: HomeModel.newestTitle
+        case .films: String(localized: "Новые фильмы")
+        case .series: String(localized: "Новые сериалы")
+        case .cartoons: String(localized: "Новые мультфильмы")
+        case .anime: String(localized: "Новые аниме")
+        }
+    }
+
+    private static let key = "newestSection"
+
+    /// Kept between launches, as the site keeps it in a cookie.
+    static var saved: NewestSection {
+        get { NewestSection(rawValue: UserDefaults.standard.integer(forKey: key)) ?? .all }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: key) }
+    }
+}
+
 @MainActor
 @Observable
 final class HomeModel {
@@ -8,34 +50,40 @@ final class HomeModel {
         let items: [MediaItem]
         var id: String { title }
         var isContinue: Bool { title == HomeModel.continueTitle }
+        var isNewest: Bool { title == HomeModel.newestTitle }
     }
 
     private(set) var shelves: [Shelf] = []
     private(set) var isLoading = false
     private(set) var error: Error?
     var removalError: String?
+    private(set) var newestSection = NewestSection.saved
+    private(set) var isLoadingNewest = false
     /// Bumped per load so a superseded or cancelled load never overwrites a newer result.
     private var generation = 0
     /// What the current load has brought so far, by shelf title.
     @ObservationIgnored private var loaded: [String: [MediaItem]] = [:]
     @ObservationIgnored private var firstError: Error?
+    /// The section the current load asked for the newest shelf.
+    @ObservationIgnored private var loadingSection = NewestSection.all
 
     private enum Source {
         /// The site's home page slider of recently added titles and episodes.
         case newest
         case catalog(CatalogSection?, CatalogFilter)
 
-        func items() async throws -> [MediaItem] {
+        func items(newest section: NewestSection) async throws -> [MediaItem] {
             switch self {
-            case .newest: try await RezkaClient.shared.newest()
+            case .newest: try await RezkaClient.shared.newest(section: section.rawValue)
             case let .catalog(section, filter): try await RezkaClient.shared.catalog(section, filter: filter).items
             }
         }
     }
 
     nonisolated static let continueTitle = String(localized: "Продолжить просмотр")
+    nonisolated static let newestTitle = String(localized: "Новые фильмы, сериалы, мультфильмы и аниме")
     private static let sources: [(String, Source)] = [
-        (String(localized: "Новые фильмы, сериалы, мультфильмы и аниме"), .newest),
+        (newestTitle, .newest),
         (String(localized: "Новинки"), .catalog(nil, .last)),
         (String(localized: "Популярные фильмы"), .catalog(.films, .popular)),
         (String(localized: "Популярные сериалы"), .catalog(.series, .popular)),
@@ -59,6 +107,8 @@ final class HomeModel {
         error = nil
         loaded = [:]
         firstError = nil
+        let newest = newestSection
+        loadingSection = newest
 
         // Shelves appear as they arrive; RezkaClient limits how many requests run at once.
         // Each result goes through `receive` on the model: collected in locals captured by the group's
@@ -69,7 +119,7 @@ final class HomeModel {
             }
             for (title, source) in Self.sources {
                 group.addTask {
-                    await self.receive(title, load: current) { try await source.items() }
+                    await self.receive(title, load: current) { try await source.items(newest: newest) }
                 }
             }
         }
@@ -89,14 +139,39 @@ final class HomeModel {
         guard load == generation, !Task.isCancelled else { return }
         switch result {
         case let .success(items):
+            // Another section was picked meanwhile and is in already: this answer is for the one before.
+            if title == Self.newestTitle, loadingSection != newestSection, loaded[title] != nil { return }
             loaded[title] = title == Self.continueTitle ? Self.unfinished(items) : items
-            shelves = ([Self.continueTitle] + Self.sources.map(\.0)).compactMap { title in
-                loaded[title].flatMap { $0.isEmpty ? nil : Shelf(title: title, items: $0) }
-            }
+            arrangeShelves()
         case let .failure(error) where !error.isCancellation && title != Self.continueTitle:
             firstError = firstError ?? error
         default:
             break
+        }
+    }
+
+    /// The loaded shelves in their fixed order. An empty shelf is left out, except the newest one:
+    /// its title is where the section is picked, so it has to stay to pick another.
+    private func arrangeShelves() {
+        shelves = ([Self.continueTitle] + Self.sources.map(\.0)).compactMap { title in
+            loaded[title].flatMap { $0.isEmpty && title != Self.newestTitle ? nil : Shelf(title: title, items: $0) }
+        }
+    }
+
+    /// Shows one section in the newest shelf, or all of them again; only that shelf reloads.
+    func showNewest(_ section: NewestSection) async {
+        guard section != newestSection, !isLoadingNewest else { return }
+        let previous = newestSection
+        newestSection = section
+        isLoadingNewest = true
+        defer { isLoadingNewest = false }
+        do {
+            loaded[Self.newestTitle] = try await RezkaClient.shared.newest(section: section.rawValue)
+            NewestSection.saved = section
+            arrangeShelves()
+        } catch {
+            newestSection = previous
+            if !error.isCancellation { AuthSession.shared.handle(error) }
         }
     }
 
@@ -134,6 +209,8 @@ final class HomeModel {
     }
 
     private func setContinue(_ items: [MediaItem]) {
+        // Kept with the rest of the load: picking a section of the newest shelf arranges them all again.
+        loaded[Self.continueTitle] = items
         shelves.removeAll(where: \.isContinue)
         if !items.isEmpty {
             shelves.insert(Shelf(title: Self.continueTitle, items: items), at: 0)
@@ -154,6 +231,8 @@ struct HomeView: View {
                                 Task { await model.removeFromContinue(item) }
                             }]
                         }
+                    } else if shelf.isNewest {
+                        NewestRow(model: model, items: shelf.items)
                     } else {
                         MediaRow(title: shelf.title, items: shelf.items)
                     }
@@ -183,6 +262,67 @@ struct HomeView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(model.removalError ?? "")
+        }
+    }
+}
+
+/// The newest shelf: its title opens a menu with the sections, and names the one shown.
+private struct NewestRow: View {
+    let model: HomeModel
+    let items: [MediaItem]
+
+    private var isEmpty: Bool { !items.contains(where: ParentalControl.shared.allows) }
+
+    var body: some View {
+        // Kid mode can empty the whole of it: then it goes away like any other shelf.
+        if !isEmpty || model.newestSection != .all {
+            VStack(alignment: .leading, spacing: 24) {
+                title
+                    .padding(.horizontal, 80)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // The full width, so "up" from any poster of the shelf finds the title.
+                    .focusSection()
+                if isEmpty {
+                    Text("Здесь пока ничего нет.")
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 80)
+                        .opacity(model.isLoadingNewest ? 0 : 1)
+                } else {
+                    MediaRow(items: items)
+                        .opacity(model.isLoadingNewest ? 0.4 : 1)
+                }
+            }
+        }
+    }
+
+    private var title: some View {
+        HStack(spacing: 24) {
+            Menu {
+                ForEach(NewestSection.allCases) { section in
+                    Button {
+                        Task { await model.showNewest(section) }
+                    } label: {
+                        if section == model.newestSection {
+                            Label(section.title, systemImage: "checkmark")
+                        } else {
+                            Text(section.title)
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 14) {
+                    Text(model.newestSection.shelfTitle)
+                        .font(.title3.bold())
+                    Image(systemName: "chevron.down")
+                        .font(.callout.bold())
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .menuStyle(.button)
+            .buttonStyle(RowButtonStyle())
+            // The words stay in line with the other shelves' titles.
+            .padding(.leading, -18)
+            if model.isLoadingNewest { ProgressView() }
         }
     }
 }

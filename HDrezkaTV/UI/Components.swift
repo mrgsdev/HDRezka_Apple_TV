@@ -338,7 +338,8 @@ struct QuickInfoView: View {
 
 /// A titled horizontal shelf of posters.
 struct MediaRow: View {
-    let title: String
+    /// nil where the shelf has a title of its own over it.
+    var title: String?
     let items: [MediaItem]
     var actions: (MediaItem) -> [CardAction] = { _ in [] }
 
@@ -354,9 +355,11 @@ struct MediaRow: View {
 
     private var shelf: some View {
         VStack(alignment: .leading, spacing: 24) {
-            Text(title)
-                .font(.title3.bold())
-                .padding(.horizontal, 80)
+            if let title {
+                Text(title)
+                    .font(.title3.bold())
+                    .padding(.horizontal, 80)
+            }
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 48) {
                     ForEach(visible) { item in
