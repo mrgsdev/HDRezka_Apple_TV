@@ -8,6 +8,7 @@ struct SettingsView: View {
     @State private var foundMirrors: [URL] = []
     @State private var isSearchingMirrors = false
     @State private var quality = QualityPreference.current
+    @AppStorage(VideoFormat.key) private var format = VideoFormat.mp4
     @AppStorage(FrozenVideoRecovery.key) private var recoversFrozenVideo = false
     @State private var language = AppLanguage.current
     @State private var confirmLogout = false
@@ -68,14 +69,22 @@ struct SettingsView: View {
                     ForEach(QualityPreference.options(isPremium: auth.isPremium), id: \.self) { Text($0 == "Лучшее" ? String(localized: "Лучшее") : $0).tag($0) }
                 }
                 .onChange(of: quality) { _, value in QualityPreference.current = value }
+                Picker("Формат видео", selection: $format) {
+                    ForEach(VideoFormat.allCases) { Text($0.title).tag($0) }
+                }
+            } header: {
+                Text("Воспроизведение")
+            } footer: {
+                Text("HLS загружает видео короткими частями. Если оно не откроется или зависнет, плеер сам включит MP4.")
+            }
+
+            Section {
                 // Not a Toggle: tvOS writes its state as "On" even when everything else is in Russian.
                 Button {
                     recoversFrozenVideo.toggle()
                 } label: {
                     LabeledContent("Восстанавливать застывшее видео", value: recoversFrozenVideo ? String(localized: "Вкл.") : String(localized: "Выкл."))
                 }
-            } header: {
-                Text("Воспроизведение")
             } footer: {
                 Text("Бывает, сервер не отдаёт часть видео: картинка застывает, а звук идёт дальше. Тогда плеер сам загрузит это место заново, с той же скоростью, озвучкой и субтитрами.")
             }

@@ -305,8 +305,15 @@ struct StreamQuality: Identifiable, Hashable {
     let fallbackURL: URL?
     /// Premium-only quality: without HDrezka Premium the site serves a ~1 minute teaser instead.
     var isPremium = false
+    /// The same video cut into short pieces, when the site gives such a link.
+    var hlsURL: URL?
 
     var id: String { label }
+
+    /// Where the video can be loaded from, in the order to try. HLS has the plain files behind it.
+    func sources(_ format: VideoFormat) -> [URL] {
+        [format == .hls ? hlsURL : nil, url, fallbackURL].compactMap { $0 }
+    }
 
     /// Higher is better; used to pick the default quality and to order the list. «2K» and «4K» name
     /// the picture's width rather than its lines, so they count as the 1440 and 2160 lines they have:

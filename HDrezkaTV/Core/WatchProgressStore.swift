@@ -108,6 +108,23 @@ enum QualityPreference {
     }
 }
 
+/// «Формат видео» in Settings: how the player loads the video. The picture is the same in both.
+enum VideoFormat: String, CaseIterable, Identifiable {
+    /// One big file.
+    case mp4
+    /// Short pieces asked for one by one.
+    case hls
+
+    static let key = "videoFormat"
+
+    static var current: VideoFormat {
+        UserDefaults.standard.string(forKey: key).flatMap(VideoFormat.init) ?? .mp4
+    }
+
+    var id: Self { self }
+    var title: String { rawValue.uppercased() }
+}
+
 enum SubtitlePreference {
     private static let key = "preferredSubtitle"
 

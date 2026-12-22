@@ -75,7 +75,13 @@ final class RezkaPlayerViewController: AVPlayerViewController {
     private var remoteSaveTask: Task<Void, Never>?
 
     private var pendingSeek: Double?
-    private var usingFallback = false
+    /// Which of the quality's links plays; see `StreamQuality.sources`.
+    private var sourceIndex = 0
+    private let format = VideoFormat.current
+    /// Ends a wait for a piece of HLS that never comes; see `watchWaiting`.
+    private var waitTask: Task<Void, Never>?
+    private var waitObservation: NSKeyValueObservation?
+    private var playsHLS: Bool { format == .hls && sourceIndex == 0 && quality?.hlsURL != nil }
     private var lastLocalSave = Date.distantPast
     private var lastRemoteSave = Date()
     private var isTornDown = false
@@ -116,6 +122,9 @@ final class RezkaPlayerViewController: AVPlayerViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         player = AVPlayer()
+        waitObservation = player?.observe(\.timeControlStatus) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.watchWaiting() }
+        }
         // The "Скорость" menu replaces the system speed control so all options sit side by side.
         speeds = []
         setUpOverlay()
@@ -184,19 +193,34 @@ final class RezkaPlayerViewController: AVPlayerViewController {
         }
     }
 
-    private func play(_ quality: StreamQuality, at position: Double, fallback: Bool = false) {
+    private func play(_ quality: StreamQuality, at position: Double, source: Int = 0) {
         self.quality = quality
-        usingFallback = fallback
+        sourceIndex = source
+        if playsHLS { loadedPercent = nil }
         pendingSeek = position > 1 ? position : nil
 
-        let item = AVPlayerItem(url: fallback ? (quality.fallbackURL ?? quality.url) : quality.url)
+        let item = AVPlayerItem(url: quality.sources(format)[source])
         item.externalMetadata = metadata()
         shownLine = subtitleLine
         watchdog?.attach(to: item)
         observe(item)
         player?.replaceCurrentItem(with: item)
         player?.play()
+        watchWaiting()
         loadArtwork(for: item)
+    }
+
+    /// A server may sit on a piece of HLS without an error: AVPlayer never asks for it again and waits
+    /// for good. After 20 seconds with nothing new loaded the plain file takes over from the same place.
+    private func watchWaiting() {
+        waitTask?.cancel()
+        guard playsHLS, !isTornDown, player?.timeControlStatus == .waitingToPlayAtSpecifiedRate else { return }
+        waitTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(20))
+            guard !Task.isCancelled, let self, let quality else { return }
+            Self.log.error("HLS gave nothing for 20 s; playing the plain file")
+            play(quality, at: pendingSeek ?? currentPosition, source: 1)
+        }
     }
 
     private func observe(_ item: AVPlayerItem) {
@@ -228,8 +252,9 @@ final class RezkaPlayerViewController: AVPlayerViewController {
             }
         case .failed:
             endRecovery()
-            if !usingFallback, let quality, quality.fallbackURL != nil {
-                play(quality, at: pendingSeek ?? currentPosition, fallback: true)
+            if let quality, sourceIndex + 1 < quality.sources(format).count {
+                Self.log.error("Source \(self.sourceIndex) failed: \(item.error?.localizedDescription ?? "", privacy: .public); trying the next one")
+                play(quality, at: pendingSeek ?? currentPosition, source: sourceIndex + 1)
             } else {
                 spinner.stopAnimating()
                 showError(item.error ?? RezkaError.noStreams)
@@ -240,10 +265,11 @@ final class RezkaPlayerViewController: AVPlayerViewController {
     }
 
     /// How much of the video has loaded, shown under the title until all of it has, so it is clear how
-    /// far a quick rewind can go.
+    /// far a quick rewind can go. HLS keeps only about a minute ahead: its share would hardly move.
     private func updateLoaded(_ item: AVPlayerItem) {
+        watchWaiting()
         let duration = currentDuration
-        guard item === player?.currentItem, duration > 0 else { return }
+        guard item === player?.currentItem, duration > 0, !playsHLS else { return }
         let seconds = item.loadedTimeRanges.map(\.timeRangeValue.duration.seconds)
             .filter { $0.isFinite && $0 > 0 }
             .reduce(0, +)
@@ -635,8 +661,8 @@ final class RezkaPlayerViewController: AVPlayerViewController {
 
     /// The picture froze while the sound went on: loads the video again from where the picture stopped,
     /// so the seconds heard over the still are seen too. Speed, dub and subtitles stay. The second try
-    /// in a row goes to the other server when the site gave two; after three within two minutes it stops
-    /// and says so, rather than reloading over and over.
+    /// in a row goes to the quality's next link when there is one; after three within two minutes it
+    /// stops and says so, rather than reloading over and over.
     private func recover(stoppedAt: Double?) {
         guard let quality, let watchdog else { return }
         let still = FrozenVideoWatchdog.threshold * Double(speed)
@@ -655,14 +681,14 @@ final class RezkaPlayerViewController: AVPlayerViewController {
             )
             return
         }
-        let fallback = recoveries.count >= 2 && quality.fallbackURL != nil ? !usingFallback : usingFallback
-        Self.log.notice("Picture frozen at \(position, privacy: .public) s; reloading, try \(self.recoveries.count), \(fallback ? "fallback" : "main", privacy: .public) server")
+        let source = recoveries.count >= 2 ? (sourceIndex + 1) % quality.sources(format).count : sourceIndex
+        Self.log.notice("Picture frozen at \(position, privacy: .public) s; reloading, try \(self.recoveries.count), source \(source)")
         // The same still for every try in a row: it is what the viewer last saw.
         if stillView.image == nil { stillView.image = watchdog.stillImage().map { UIImage(cgImage: $0) } }
         stillView.isHidden = stillView.image == nil
         isRecovering = true
         framesSinceReload = 0
-        play(quality, at: position, fallback: fallback)
+        play(quality, at: position, source: source)
     }
 
     private func endRecovery() {
@@ -778,6 +804,7 @@ final class RezkaPlayerViewController: AVPlayerViewController {
         }
         loadTask?.cancel()
         subtitleTask?.cancel()
+        waitTask?.cancel()
         translatorTask?.cancel()
         clockTask?.cancel()
         if let timeObserver { player?.removeTimeObserver(timeObserver) }

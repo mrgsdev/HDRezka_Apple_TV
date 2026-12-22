@@ -357,6 +357,16 @@
         }
       }
     },
+    "HLS загружает видео короткими частями. Если оно не откроется или зависнет, плеер сам включит MP4.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HLS loads the video in short pieces. If it doesn’t open or gets stuck, the player switches to MP4 by itself."
+          }
+        }
+      }
+    },
     "IMDb от %@": {
       "localizations": {
         "en": {
@@ -5489,6 +5499,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Finale"
+          }
+        }
+      }
+    },
+    "Формат видео": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video Format"
           }
         }
       }
