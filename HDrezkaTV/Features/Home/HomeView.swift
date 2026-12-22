@@ -238,6 +238,9 @@ struct HomeView: View {
     /// The section has just been opened from the menu: the time to bring it up to date.
     @State private var isOpening = true
     @State private var wasAway = false
+    @FocusState private var focused: String?
+    /// The card that had the focus last: the one a page over Home was opened from.
+    @State private var place: String?
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -245,15 +248,15 @@ struct HomeView: View {
             LazyVStack(alignment: .leading, spacing: 60) {
                 ForEach(model.shelves) { shelf in
                     if shelf.isContinue {
-                        MediaRow(title: shelf.title, items: shelf.items) { item in
+                        MediaRow(title: shelf.title, items: shelf.items, shelf: shelf.id, focus: $focused) { item in
                             [CardAction(title: String(localized: "Убрать из «Продолжить просмотр»"), systemImage: "trash", isDestructive: true) {
                                 Task { await model.removeFromContinue(item) }
                             }]
                         }
                     } else if shelf.isNewest {
-                        NewestRow(model: model, items: shelf.items)
+                        NewestRow(model: model, shelf: shelf, focus: $focused)
                     } else {
-                        MediaRow(title: shelf.title, items: shelf.items)
+                        MediaRow(title: shelf.title, items: shelf.items, shelf: shelf.id, focus: $focused)
                     }
                 }
             }
@@ -275,6 +278,8 @@ struct HomeView: View {
             self.isOpening = false
             if isOpening { await model.refresh() } else { await model.loadIfNeeded() }
         }
+        .onChange(of: focused) { if let focused { place = focused } }
+        .onPageClosed(perform: refocus)
         .onChange(of: scenePhase) {
             if scenePhase == .background {
                 wasAway = true
@@ -295,14 +300,28 @@ struct HomeView: View {
             Text(model.removalError ?? "")
         }
     }
+
+    /// Finds the focus another card when the one it comes back to from a title page is gone, as a film
+    /// watched to the end is from Continue Watching. tvOS would leave it on the missing card.
+    private func refocus() async {
+        // Long enough for the page to slide away.
+        try? await Task.sleep(for: .milliseconds(500))
+        let cards = model.shelves.map { shelf in
+            shelf.items.filter(ParentalControl.shared.allows).map { MediaRow.cardID($0, on: shelf.id) }
+        }
+        guard let place, !cards.joined().contains(place) else { return }
+        let shelf = model.shelves.firstIndex { place.hasPrefix($0.id + "|") }.flatMap { cards[$0].first }
+        focused = shelf ?? cards.joined().first
+    }
 }
 
 /// The newest shelf: its title opens a menu with the sections, and names the one shown.
 private struct NewestRow: View {
     let model: HomeModel
-    let items: [MediaItem]
+    let shelf: HomeModel.Shelf
+    let focus: FocusState<String?>.Binding
 
-    private var isEmpty: Bool { !items.contains(where: ParentalControl.shared.allows) }
+    private var isEmpty: Bool { !shelf.items.contains(where: ParentalControl.shared.allows) }
 
     var body: some View {
         // Kid mode can empty the whole of it: then it goes away like any other shelf.
@@ -319,7 +338,7 @@ private struct NewestRow: View {
                         .padding(.horizontal, 80)
                         .opacity(model.isLoadingNewest ? 0 : 1)
                 } else {
-                    MediaRow(items: items)
+                    MediaRow(items: shelf.items, shelf: shelf.id, focus: focus)
                         .opacity(model.isLoadingNewest ? 0.4 : 1)
                 }
             }

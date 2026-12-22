@@ -55,6 +55,14 @@ struct SectionScrollView<Content: View>: View {
 }
 
 extension View {
+    /// When a page over the section closes. The section itself is never told: it stays in place under the
+    /// page, so neither `onAppear` nor `task` runs again.
+    func onPageClosed(perform action: @escaping @MainActor () async -> Void) -> some View {
+        onReceive(NotificationCenter.default.publisher(for: .pageClosed)) { _ in
+            Task { await action() }
+        }
+    }
+
     /// Names a card for the page it is on; a page that keeps no place passes nil.
     @ViewBuilder
     func place(_ id: String, in focus: FocusState<String?>.Binding?) -> some View {

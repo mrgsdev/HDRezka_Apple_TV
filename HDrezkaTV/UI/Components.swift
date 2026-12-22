@@ -90,8 +90,9 @@ struct PosterCard: View {
     var width: CGFloat = 250
     /// Shown on a long press; no menu when empty.
     var actions: [CardAction] = []
-    /// Set where the page comes back to the card that had the focus.
+    /// Set where the page comes back to the card that had the focus, which it knows by `place`.
     var focus: FocusState<String?>.Binding?
+    var place: String?
 
     @FocusState private var isFocused: Bool
     /// The site's card for the title, shown once the poster has kept the focus a moment; the screen
@@ -118,7 +119,7 @@ struct PosterCard: View {
             }
             .buttonStyle(.card)
             .focused($isFocused)
-            .place(item.id, in: focus))
+            .place(place ?? item.id, in: focus))
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.title)
@@ -344,19 +345,26 @@ struct MediaRow: View {
     /// nil where the shelf has a title of its own over it.
     var title: String?
     let items: [MediaItem]
+    /// Tells the cards of this shelf from the same titles on others.
+    var shelf = ""
+    var focus: FocusState<String?>.Binding?
     var actions: (MediaItem) -> [CardAction] = { _ in [] }
 
     /// Without what kid mode hides.
     private var visible: [MediaItem] { items.filter(ParentalControl.shared.allows) }
 
+    static func cardID(_ item: MediaItem, on shelf: String) -> String {
+        shelf + "|" + item.id
+    }
+
     var body: some View {
         // A shelf kid mode empties goes away with its title.
         if !visible.isEmpty {
-            shelf
+            row
         }
     }
 
-    private var shelf: some View {
+    private var row: some View {
         VStack(alignment: .leading, spacing: 24) {
             if let title {
                 Text(title)
@@ -366,7 +374,7 @@ struct MediaRow: View {
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 48) {
                     ForEach(visible) { item in
-                        PosterCard(item: item, actions: actions(item))
+                        PosterCard(item: item, actions: actions(item), focus: focus, place: Self.cardID(item, on: shelf))
                     }
                 }
                 .padding(.horizontal, 80)
@@ -485,12 +493,23 @@ struct PagedFooter<Item: Identifiable & Sendable>: View where Item.ID == String 
     }
 }
 
+extension Notification.Name {
+    /// A title, a list or a person's page has closed.
+    static let pageClosed = Notification.Name("pageClosed")
+}
+
 extension View {
     func mediaDestinations() -> some View {
         quickInfoLayer()
-            .navigationDestination(for: MediaItem.self) { DetailsView(item: $0).quickInfoLayer() }
-            .navigationDestination(for: Listing.self) { ListingView(listing: $0).quickInfoLayer() }
-            .navigationDestination(for: PersonLink.self) { PersonView(person: $0).quickInfoLayer() }
+            .navigationDestination(for: MediaItem.self) { page(DetailsView(item: $0)) }
+            .navigationDestination(for: Listing.self) { page(ListingView(listing: $0)) }
+            .navigationDestination(for: PersonLink.self) { page(PersonView(person: $0)) }
+    }
+
+    private func page(_ content: some View) -> some View {
+        content
+            .quickInfoLayer()
+            .onDisappear { NotificationCenter.default.post(name: .pageClosed, object: nil) }
     }
 }
 
