@@ -5283,12 +5283,12 @@
         }
       }
     },
-    "У вас %@. Наведите камеру телефона на код, чтобы прочитать, что нового. Обновление ставится с Mac через Xcode, как в первый раз. Вход и Итоги сохранятся.": {
+    "У вас %@. Наведите камеру телефона на код, чтобы прочитать, что нового. Обновление ставится так же, как в первый раз: через Xcode или файлом .ipa. Вход и Итоги сохранятся.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You have %@. Point your phone’s camera at the code to read what’s new. The update is installed from a Mac with Xcode, as the first time. You stay signed in and keep your Recap."
+            "value": "You have %@. Point your phone’s camera at the code to read what’s new. The update is installed the same way as the first time: with Xcode or as an .ipa file. You stay signed in and keep your Recap."
           }
         }
       }

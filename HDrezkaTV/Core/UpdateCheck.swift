@@ -3,8 +3,8 @@ import Observation
 import OSLog
 
 /// Looks for a newer version among the GitHub releases of mrgsdev/HDRezka_Apple_TV. An app on Apple TV
-/// can't replace itself, so this only says that a version is out: it is installed from Xcode, as the
-/// first time.
+/// can't replace itself, so this only says that a version is out: it is installed as the first time, from
+/// Xcode or as an .ipa file.
 @MainActor
 @Observable
 final class UpdateCheck {

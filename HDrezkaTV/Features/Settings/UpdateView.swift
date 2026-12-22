@@ -11,7 +11,7 @@ struct UpdateView: View {
             Text("Вышла REZKA \(release.version)")
                 .font(.title2.bold())
             QRCodeImage(url: release.page, side: 320)
-            Text("У вас \(UpdateCheck.currentVersion). Наведите камеру телефона на код, чтобы прочитать, что нового. Обновление ставится с Mac через Xcode, как в первый раз. Вход и Итоги сохранятся.")
+            Text("У вас \(UpdateCheck.currentVersion). Наведите камеру телефона на код, чтобы прочитать, что нового. Обновление ставится так же, как в первый раз: через Xcode или файлом .ipa. Вход и Итоги сохранятся.")
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
