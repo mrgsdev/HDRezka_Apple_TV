@@ -22,6 +22,8 @@ struct SearchView: View {
             .padding(.horizontal, 80)
             .padding(.vertical, 40)
         }
+        // The section starts lower than others (see MainTabView): titles scroll up past its edge.
+        .scrollClipDisabled()
         .searchable(text: $model.query, prompt: "Фильмы, сериалы, мультфильмы")
         .task(id: model.query) {
             let text = model.query.trimmingCharacters(in: .whitespacesAndNewlines)

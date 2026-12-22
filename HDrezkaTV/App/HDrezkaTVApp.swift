@@ -52,6 +52,8 @@ struct MainTabView: View {
             ForEach(layout.visible) { section in
                 Tab(section.title, systemImage: section.systemImage, value: section.id, role: section == .search ? .search : nil) {
                     NavigationStack { screen(section).mediaDestinations() }
+                        // The search field starts in the corner, under the name of the section.
+                        .padding(.top, section == .search ? 60 : 0)
                 }
             }
             Tab("Настройки", systemImage: "gearshape", value: "settings") {
