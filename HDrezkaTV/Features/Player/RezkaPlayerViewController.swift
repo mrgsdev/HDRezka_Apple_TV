@@ -73,6 +73,7 @@ final class RezkaPlayerViewController: AVPlayerViewController {
     private var subtitleTask: Task<Void, Never>?
     private var translatorTask: Task<Void, Never>?
     private var remoteSaveTask: Task<Void, Never>?
+    private var errorTask: Task<Void, Never>?
 
     private var pendingSeek: Double?
     /// False while the next episode loads: the video on screen is still the last one's then, and its
@@ -155,6 +156,7 @@ final class RezkaPlayerViewController: AVPlayerViewController {
 
     private func load(startAt: Double?) {
         loadTask?.cancel()
+        errorTask?.cancel()
         translatorTask?.cancel()
         translatorsWithoutEpisode = []
         resetRecovery()
@@ -192,12 +194,13 @@ final class RezkaPlayerViewController: AVPlayerViewController {
             } catch {
                 spinner.stopAnimating()
                 AuthSession.shared.handle(error)
-                showError(error)
+                showError(error, retryAt: startAt)
             }
         }
     }
 
     private func play(_ quality: StreamQuality, at position: Double, source: Int = 0) {
+        errorTask?.cancel()
         self.quality = quality
         playsRequested = true
         sourceIndex = source
@@ -262,7 +265,7 @@ final class RezkaPlayerViewController: AVPlayerViewController {
                 play(quality, at: pendingSeek ?? currentPosition, source: sourceIndex + 1)
             } else {
                 spinner.stopAnimating()
-                showError(item.error ?? RezkaError.noStreams)
+                showError(item.error ?? RezkaError.noStreams, retryAt: pendingSeek ?? currentPosition)
             }
         default:
             break
@@ -778,21 +781,36 @@ final class RezkaPlayerViewController: AVPlayerViewController {
         }
     }
 
-    private func showError(_ error: Error) {
+    /// Offers to ask the site for the video again, which also renews links that ran out.
+    private func showError(_ error: Error, retryAt position: Double?) {
         let alert = UIAlertController(title: String(localized: "Не удалось воспроизвести"), message: error.localizedDescription, preferredStyle: .alert)
+        let retry = UIAlertAction(title: String(localized: "Повторить"), style: .default) { [weak self] _ in
+            self?.load(startAt: position)
+        }
+        alert.addAction(retry)
+        alert.preferredAction = retry
         alert.addAction(UIAlertAction(title: String(localized: "Закрыть"), style: .cancel) { [weak self] _ in
             self?.dismiss(animated: true)
         })
-        present(alert, animated: true)
+        errorTask = presentWhenClear(alert)
     }
 
-    /// A note over the video, which plays on. A menu still closing would swallow it, so it waits for that.
+    /// A note over the video, which plays on.
     private func showNote(_ title: String, _ message: String?) {
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "Понятно"), style: .cancel))
+        presentWhenClear(alert)
+    }
+
+    /// A menu open over the video, or still closing, would swallow the alert, so it waits for that.
+    @discardableResult
+    private func presentWhenClear(_ alert: UIAlertController) -> Task<Void, Never> {
         Task { [weak self] in
-            for _ in 0..<10 where self?.presentedViewController != nil { try? await Task.sleep(for: .milliseconds(300)) }
-            guard let self, !isTornDown, presentedViewController == nil else { return }
-            let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: String(localized: "Понятно"), style: .cancel))
+            while let self, !isTornDown, presentedViewController != nil {
+                try? await Task.sleep(for: .milliseconds(300))
+                if Task.isCancelled { return }
+            }
+            guard let self, !isTornDown, !Task.isCancelled else { return }
             present(alert, animated: true)
         }
     }
@@ -811,6 +829,7 @@ final class RezkaPlayerViewController: AVPlayerViewController {
             NotificationCenter.default.post(name: .watchHistoryChanged, object: nil)
         }
         loadTask?.cancel()
+        errorTask?.cancel()
         subtitleTask?.cancel()
         waitTask?.cancel()
         translatorTask?.cancel()
