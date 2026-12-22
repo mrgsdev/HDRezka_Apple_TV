@@ -432,6 +432,21 @@ struct MediaGrid: View {
     }
 }
 
+/// The label of a button that takes something away: red, and black on the white of the focus. Not left
+/// to the button's role: outside a dialog tvOS writes red on red then, or pale pink on white.
+struct DangerLabel: View {
+    let text: LocalizedStringKey
+    @Environment(\.isFocused) private var isFocused
+
+    init(_ text: LocalizedStringKey) {
+        self.text = text
+    }
+
+    var body: some View {
+        Text(text).foregroundStyle(isFocused ? Color.black : Color.red)
+    }
+}
+
 /// A page with nothing on it yet. The spinner takes the focus: with nothing to focus, tvOS counts Back
 /// as leaving the app, not the page.
 struct LoadingPage: View {

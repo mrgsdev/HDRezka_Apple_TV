@@ -641,7 +641,7 @@ private struct GoalEditor: View {
                 .frame(maxWidth: 1100)
             HStack(spacing: 30) {
                 if current != nil {
-                    Button("Убрать цель", role: .destructive) { save(nil) }
+                    Button { save(nil) } label: { DangerLabel("Убрать цель") }
                 }
                 Button("Отмена") { dismiss() }
                 Button("Сохранить") { save(films) }

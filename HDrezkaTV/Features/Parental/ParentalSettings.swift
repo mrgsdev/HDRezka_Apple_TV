@@ -137,9 +137,11 @@ struct ParentalSheet: View {
                     dismiss()
                 }
                 Button("Сменить PIN-код") { go(.newPIN) }
-                Button("Выключить", role: .destructive) {
+                Button {
                     parental.setLimit(nil)
                     dismiss()
+                } label: {
+                    DangerLabel("Выключить")
                 }
                 Button("Отмена") { dismiss() }
             }

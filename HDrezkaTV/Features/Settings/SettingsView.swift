@@ -28,7 +28,7 @@ struct SettingsView: View {
             Section("Аккаунт") {
                 LabeledContent("Статус", value: auth.isLoggedIn ? String(localized: "Вход выполнен") : String(localized: "Не выполнен вход"))
                 LabeledContent("Подписка", value: auth.isPremium ? "HDrezka Premium" : String(localized: "Обычный аккаунт"))
-                Button("Выйти из аккаунта", role: .destructive) { confirmLogout = true }
+                Button { confirmLogout = true } label: { DangerLabel("Выйти из аккаунта") }
             }
 
             Section {
