@@ -37,7 +37,11 @@ enum PlayerPresenter {
 
     static func present(_ request: PlaybackRequest) {
         guard var top = root else { return }
-        while let presented = top.presentedViewController { top = presented }
+        while let presented = top.presentedViewController {
+            // Pressed twice before the player came up: a second one over it would play on its own.
+            if presented is RezkaPlayerViewController { return }
+            top = presented
+        }
         top.present(RezkaPlayerViewController(request: request), animated: true)
     }
 }
