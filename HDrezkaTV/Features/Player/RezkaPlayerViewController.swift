@@ -25,11 +25,18 @@ struct PlaybackRequest {
     var year: Int?
 }
 
+@MainActor
 enum PlayerPresenter {
-    @MainActor
-    static func present(_ request: PlaybackRequest) {
+    private static var root: UIViewController? {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        guard var top = (windows.first { $0.isKeyWindow } ?? windows.first)?.rootViewController else { return }
+        return (windows.first { $0.isKeyWindow } ?? windows.first)?.rootViewController
+    }
+
+    /// Whether the player, a sheet or an alert is open over the app.
+    static var isCovered: Bool { root?.presentedViewController != nil }
+
+    static func present(_ request: PlaybackRequest) {
+        guard var top = root else { return }
         while let presented = top.presentedViewController { top = presented }
         top.present(RezkaPlayerViewController(request: request), animated: true)
     }

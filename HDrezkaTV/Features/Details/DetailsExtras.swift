@@ -195,14 +195,7 @@ struct TrailerCodeView: View {
         VStack(spacing: 40) {
             Text("Трейлер на YouTube")
                 .font(.title2.bold())
-            if let code = Self.code(for: page) {
-                Image(uiImage: code)
-                    .interpolation(.none)
-                    .resizable()
-                    .frame(width: 420, height: 420)
-                    .padding(24)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 24))
-            }
+            QRCodeImage(url: page)
             Text("Наведите камеру телефона на код, чтобы открыть трейлер. На Apple TV с приложением YouTube он откроется сразу.")
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -215,6 +208,23 @@ struct TrailerCodeView: View {
         }
         .padding(60)
         .frame(width: 1100)
+    }
+}
+
+/// A link as a QR code for a phone's camera.
+struct QRCodeImage: View {
+    let url: URL
+    var side: CGFloat = 420
+
+    var body: some View {
+        if let code = Self.code(for: url) {
+            Image(uiImage: code)
+                .interpolation(.none)
+                .resizable()
+                .frame(width: side, height: side)
+                .padding(24)
+                .background(.white, in: RoundedRectangle(cornerRadius: 24))
+        }
     }
 
     private static func code(for url: URL) -> UIImage? {

@@ -40,6 +40,8 @@ struct RootView: View {
 struct MainTabView: View {
     @AppStorage("onboardingSeen") private var onboardingSeen = false
     @State private var showsTour = false
+    @State private var release: UpdateCheck.Release?
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TabView {
@@ -74,5 +76,19 @@ struct MainTabView: View {
         // The tour, once after signing in; Settings opens it again.
         .fullScreenCover(isPresented: $showsTour) { OnboardingView() }
         .onAppear { if !onboardingSeen { showsTour = true } }
+        .sheet(item: $release) { UpdateView(release: $0) }
+        .task(id: scenePhase) { await announceUpdate() }
+    }
+
+    /// Tells of a new version once, when REZKA is opened or comes back; never over the player or
+    /// anything else that is open.
+    private func announceUpdate() async {
+        guard scenePhase == .active, onboardingSeen else { return }
+        // Home's own requests go first.
+        try? await Task.sleep(for: .seconds(4))
+        guard !Task.isCancelled, let found = await UpdateCheck.shared.newRelease(),
+              !Task.isCancelled, !PlayerPresenter.isCovered else { return }
+        UpdateCheck.shared.noteAnnounced(found)
+        release = found
     }
 }

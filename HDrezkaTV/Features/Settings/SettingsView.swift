@@ -14,6 +14,7 @@ struct SettingsView: View {
     @State private var showAbout = false
     @State private var parentalSheet: ParentalSheet.Mode?
     @State private var showsTour = false
+    @State private var release: UpdateCheck.Release?
 
     /// The language the app runs in; another choice takes a relaunch.
     private static let launchLanguage = AppLanguage.current
@@ -98,6 +99,7 @@ struct SettingsView: View {
 
             Section {
                 Button("Знакомство с REZKA") { showsTour = true }
+                Button(action: checkForUpdate) { LabeledContent("Обновления", value: updateStatus) }
                 Button("О приложении") { showAbout = true }
             }
         }
@@ -106,6 +108,7 @@ struct SettingsView: View {
             ParentalSheet(mode: mode)
         }
         .fullScreenCover(isPresented: $showsTour) { OnboardingView() }
+        .sheet(item: $release) { UpdateView(release: $0) }
         .confirmationDialog("Выйти из аккаунта?", isPresented: $confirmLogout) {
             Button("Выйти", role: .destructive) { Task { await auth.logout() } }
         }
@@ -113,6 +116,28 @@ struct SettingsView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(aboutText)
+        }
+    }
+
+    private var updateStatus: String {
+        switch UpdateCheck.shared.state {
+        case .idle: String(localized: "Проверить")
+        case .checking: String(localized: "Проверяем…")
+        case .upToDate: String(localized: "У вас последняя версия")
+        case .failed: String(localized: "Не удалось проверить")
+        case let .available(release): String(localized: "Вышла \(release.version)")
+        }
+    }
+
+    /// Opens the version already found, else looks for one.
+    private func checkForUpdate() {
+        if case let .available(found) = UpdateCheck.shared.state {
+            release = found
+            return
+        }
+        Task {
+            await UpdateCheck.shared.check()
+            if case let .available(found) = UpdateCheck.shared.state { release = found }
         }
     }
 
