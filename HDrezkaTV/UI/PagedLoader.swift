@@ -57,12 +57,18 @@ final class PagedLoader<Item: Identifiable & Sendable> where Item.ID == String {
         isLoading = true
         error = nil
         do {
-            let result = try await fetch(page + 1)
-            guard current == generation else { return }
-            page += 1
-            let known = Set(items.map(\.id))
-            items += result.items.filter { !known.contains($0.id) }
-            hasMore = result.hasMore
+            // The next page is asked for when the last card shows up, so one of repeats alone (the list
+            // moved on the site meanwhile) would end the list here: it is passed over, a few in a row.
+            for attempt in 1...5 {
+                let result = try await fetch(page + 1)
+                guard current == generation else { return }
+                page += 1
+                let known = Set(items.map(\.id))
+                let fresh = result.items.filter { !known.contains($0.id) }
+                items += fresh
+                hasMore = result.hasMore && (!fresh.isEmpty || attempt < 5)
+                if !fresh.isEmpty || !hasMore { break }
+            }
         } catch {
             guard current == generation else { return }
             if !error.isCancellation {
