@@ -10,7 +10,12 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/mrgsdev/HDRezka_Apple_TV/releases/latest"><img alt="Скачать" src="https://img.shields.io/github/v/release/mrgsdev/HDRezka_Apple_TV?label=%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C&style=for-the-badge&color=E50914"></a>
+</p>
+
+<p align="center">
   <img alt="tvOS 18+" src="https://img.shields.io/badge/tvOS-18%2B-000000?logo=apple&logoColor=white">
+  <a href="https://github.com/mrgsdev/HDRezka_Apple_TV/releases"><img alt="Скачивания" src="https://img.shields.io/github/downloads/mrgsdev/HDRezka_Apple_TV/total?label=%D1%81%D0%BA%D0%B0%D1%87%D0%B8%D0%B2%D0%B0%D0%BD%D0%B8%D0%B9&color=6E56CF"></a>
   <img alt="Swift" src="https://img.shields.io/badge/Swift-5-F05138?logo=swift&logoColor=white">
   <img alt="SwiftUI" src="https://img.shields.io/badge/UI-SwiftUI%20%2B%20AVKit-0A84FF">
   <img alt="Русский и English" src="https://img.shields.io/badge/%D1%8F%D0%B7%D1%8B%D0%BA-RU%20%7C%20EN-555555">
