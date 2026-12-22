@@ -42,33 +42,17 @@ struct MainTabView: View {
     @State private var showsTour = false
     @State private var release: UpdateCheck.Release?
     @Environment(\.scenePhase) private var scenePhase
+    @State private var layout = MenuLayout.shared
+    @State private var selection = MenuLayout.shared.launchSection.id
 
     var body: some View {
-        TabView {
-            Tab("Главная", systemImage: "house") {
-                NavigationStack { HomeView().mediaDestinations() }
-            }
-            Tab(role: .search) {
-                NavigationStack { SearchView().mediaDestinations() }
-            }
-            Tab("Что посмотреть?", systemImage: "dice") {
-                NavigationStack { RouletteView().mediaDestinations() }
-            }
-            ForEach(CatalogSection.allCases) { section in
-                Tab(section.title, systemImage: section.systemImage) {
-                    NavigationStack { CatalogView(section: section).mediaDestinations() }
+        TabView(selection: $selection) {
+            ForEach(layout.visible) { section in
+                Tab(section.title, systemImage: section.systemImage, value: section.id, role: section == .search ? .search : nil) {
+                    NavigationStack { screen(section).mediaDestinations() }
                 }
             }
-            Tab("Подборки", systemImage: "square.stack") {
-                NavigationStack { CollectionsView().mediaDestinations() }
-            }
-            Tab("Закладки", systemImage: "bookmark") {
-                NavigationStack { BookmarksView().mediaDestinations() }
-            }
-            Tab("Итоги", systemImage: "chart.bar.fill") {
-                NavigationStack { StatsView().mediaDestinations() }
-            }
-            Tab("Настройки", systemImage: "gearshape") {
+            Tab("Настройки", systemImage: "gearshape", value: "settings") {
                 NavigationStack { SettingsView() }
             }
         }
@@ -78,6 +62,19 @@ struct MainTabView: View {
         .onAppear { if !onboardingSeen { showsTour = true } }
         .sheet(item: $release) { UpdateView(release: $0) }
         .task(id: scenePhase) { await announceUpdate() }
+    }
+
+    @ViewBuilder
+    private func screen(_ section: MenuSection) -> some View {
+        switch section {
+        case .home: HomeView()
+        case .search: SearchView()
+        case .roulette: RouletteView()
+        case let .catalog(section): CatalogView(section: section)
+        case .collections: CollectionsView()
+        case .bookmarks: BookmarksView()
+        case .stats: StatsView()
+        }
     }
 
     /// Tells of a new version once, when REZKA is opened or comes back; never over the player or

@@ -15,6 +15,7 @@ struct SettingsView: View {
     @State private var parentalSheet: ParentalSheet.Mode?
     @State private var showsTour = false
     @State private var release: UpdateCheck.Release?
+    @State private var editsMenu = false
 
     /// The language the app runs in; another choice takes a relaunch.
     private static let launchLanguage = AppLanguage.current
@@ -80,6 +81,7 @@ struct SettingsView: View {
             }
 
             Section {
+                Button("Боковое меню…") { editsMenu = true }
                 Picker("Язык", selection: $language) {
                     ForEach(AppLanguage.allCases) { Text($0.title).tag($0) }
                 }
@@ -108,6 +110,7 @@ struct SettingsView: View {
             ParentalSheet(mode: mode)
         }
         .fullScreenCover(isPresented: $showsTour) { OnboardingView() }
+        .fullScreenCover(isPresented: $editsMenu) { MenuEditor() }
         .sheet(item: $release) { UpdateView(release: $0) }
         .confirmationDialog("Выйти из аккаунта?", isPresented: $confirmLogout) {
             Button("Выйти", role: .destructive) { Task { await auth.logout() } }
