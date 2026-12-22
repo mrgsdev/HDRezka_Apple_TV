@@ -75,6 +75,9 @@ final class RezkaPlayerViewController: AVPlayerViewController {
     private var remoteSaveTask: Task<Void, Never>?
 
     private var pendingSeek: Double?
+    /// False while the next episode loads: the video on screen is still the last one's then, and its
+    /// time must not be saved as the new one's.
+    private var playsRequested = false
     /// Which of the quality's links plays; see `StreamQuality.sources`.
     private var sourceIndex = 0
     private let format = VideoFormat.current
@@ -157,6 +160,7 @@ final class RezkaPlayerViewController: AVPlayerViewController {
         resetRecovery()
         // The last episode's qualities, dubs and subtitles are not this one's: no menus until its own come.
         stream = nil
+        playsRequested = false
         finishNoted = false
         lastTickTime = nil
         loadedPercent = nil
@@ -195,6 +199,7 @@ final class RezkaPlayerViewController: AVPlayerViewController {
 
     private func play(_ quality: StreamQuality, at position: Double, source: Int = 0) {
         self.quality = quality
+        playsRequested = true
         sourceIndex = source
         if playsHLS { loadedPercent = nil }
         pendingSeek = position > 1 ? position : nil
@@ -284,7 +289,7 @@ final class RezkaPlayerViewController: AVPlayerViewController {
     private func updateEndTime() {
         // Another quality or dub, or the video loading again, has no length until it is ready: the end stays.
         let duration = currentDuration
-        guard duration > 0, !isTornDown else { return }
+        guard duration > 0, playsRequested, !isTornDown else { return }
         guard !isPreviewClip else {
             endsAt = nil
             refreshSubtitleLine()
@@ -563,7 +568,7 @@ final class RezkaPlayerViewController: AVPlayerViewController {
     /// Adds the video that played since the last tick to «Итоги»; a jump or a pause adds nothing.
     private func countWatched(upTo time: Double) {
         defer { lastTickTime = time }
-        guard let player, let last = lastTickTime, player.timeControlStatus == .playing, pendingSeek == nil, !isPreviewClip else { return }
+        guard playsRequested, let player, let last = lastTickTime, player.timeControlStatus == .playing, pendingSeek == nil, !isPreviewClip else { return }
         let played = time - last
         guard played > 0, played < 1.5 * Double(max(player.rate, 1)) else { return }
         let known = WatchStats.shared.titles[request.postId]
@@ -593,7 +598,7 @@ final class RezkaPlayerViewController: AVPlayerViewController {
 
     private func recordProgress(force: Bool = false, finished: Bool = false) {
         let duration = currentDuration
-        guard duration > 0, pendingSeek == nil, !isPreviewClip else { return }
+        guard playsRequested, duration > 0, pendingSeek == nil, !isPreviewClip else { return }
         let position = finished ? duration : currentPosition
         guard position > 0 else { return }
         lastLocalSave = Date()
