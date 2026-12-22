@@ -174,7 +174,7 @@ struct ListingView: View {
                 }
 
                 MediaGrid(items: loader.items) { await loader.loadMore() }
-                PagedFooter(loader: loader, emptyText: listing.isSortable ? String(localized: "Здесь пока ничего нет. Попробуйте другую сортировку.") : "Здесь пока ничего нет")
+                PagedFooter(loader: loader, emptyText: listing.isSortable ? String(localized: "Здесь пока ничего нет. Попробуйте другую сортировку.") : String(localized: "Здесь пока ничего нет."))
                     .focusable(hasNothingToFocus)
                     .focusEffectDisabled()
             }

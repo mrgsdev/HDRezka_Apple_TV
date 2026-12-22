@@ -265,11 +265,11 @@ struct BookmarksView: View {
     /// Long-press menu on a poster: remove it from the folder or move it to another one.
     private func actions(for item: MediaItem) -> [CardAction] {
         guard let folder = model.selectedFolder else { return [] }
-        let remove = CardAction(title: "Убрать из «\(folder.name)»", systemImage: "trash", isDestructive: true) {
+        let remove = CardAction(title: String(localized: "Убрать из «\(folder.name)»"), systemImage: "trash", isDestructive: true) {
             Task { await model.remove(item) }
         }
         let moves = model.folders.filter { $0.id != folder.id }.map { target in
-            CardAction(title: "Перенести в «\(target.name)»", systemImage: "folder") {
+            CardAction(title: String(localized: "Перенести в «\(target.name)»"), systemImage: "folder") {
                 Task { await model.move(item, to: target) }
             }
         }

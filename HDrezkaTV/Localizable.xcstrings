@@ -3703,6 +3703,16 @@
         }
       }
     },
+    "Перенести в «%@»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to “%@”"
+          }
+        }
+      }
+    },
     "Перенести раздел": {
       "localizations": {
         "en": {
@@ -5319,6 +5329,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Removes a poster from Continue Watching and likes a review."
+          }
+        }
+      }
+    },
+    "Убрать из «%@»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from “%@”"
           }
         }
       }
