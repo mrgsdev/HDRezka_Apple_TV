@@ -10,7 +10,7 @@ final class BookmarksModel {
     var actionError: String?
     /// Set when bookmarks changed elsewhere (a details page); the screen reloads when shown again.
     var isStale = false
-    let loader = PagedLoader()
+    let loader = PagedLoader<MediaItem>()
 
     var selectedFolder: BookmarkFolder? {
         folders.first { $0.id == selectedFolderId }

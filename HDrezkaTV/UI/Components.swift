@@ -463,8 +463,8 @@ struct EmptyStateView: View {
 }
 
 /// Footer for paged grids: spinner, error with retry, or empty state.
-struct PagedFooter: View {
-    let loader: PagedLoader
+struct PagedFooter<Item: Identifiable & Sendable>: View where Item.ID == String {
+    let loader: PagedLoader<Item>
     var emptyText = String(localized: "Ничего не найдено")
 
     var body: some View {

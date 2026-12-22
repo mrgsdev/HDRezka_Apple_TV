@@ -21,7 +21,7 @@ struct CatalogView: View {
     @State private var sort: Sort = .filter(.last)
     /// nil is "за всё время".
     @State private var bestYear: Int?
-    @State private var loader = PagedLoader()
+    @State private var loader = PagedLoader<MediaItem>()
 
     private static let years = Array((1896...Calendar.current.component(.year, from: Date()) + 1).reversed())
 
@@ -151,7 +151,7 @@ struct ListingView: View {
     let listing: Listing
 
     @State private var filter: CatalogFilter = .last
-    @State private var loader = PagedLoader()
+    @State private var loader = PagedLoader<MediaItem>()
 
     /// No sort to pick, no titles and no «Повторить»: then the footer holds the focus, so Back leaves the
     /// page and not the app.

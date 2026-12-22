@@ -1,11 +1,11 @@
 import Foundation
 import Observation
 
-/// Loads numbered pages of media items and appends them, dropping duplicates.
+/// Loads numbered pages of titles or collections and appends them, dropping duplicates.
 @MainActor
 @Observable
-final class PagedLoader {
-    private(set) var items: [MediaItem] = []
+final class PagedLoader<Item: Identifiable & Sendable> where Item.ID == String {
+    private(set) var items: [Item] = []
     private(set) var isLoading = false
     private(set) var error: Error?
     private(set) var hasMore = false
@@ -14,24 +14,26 @@ final class PagedLoader {
 
     private var page = 0
     private var generation = 0
-    private var fetch: ((Int) async throws -> Page<MediaItem>)?
+    private var fetch: ((Int) async throws -> Page<Item>)?
+    /// The page on its way, in a task of its own: a view cancels its tasks as it goes, and one that
+    /// comes back at once would find that load still ending and start none.
+    @ObservationIgnored private var loading: Task<Void, Never>?
 
-    func reset(key: String, fetch: @escaping (Int) async throws -> Page<MediaItem>) {
+    func reset(key: String, fetch: @escaping (Int) async throws -> Page<Item>) {
+        clear()
         self.key = key
         self.fetch = fetch
-        generation += 1
-        items = []
-        page = 0
         hasMore = true
-        error = nil
-        isLoading = false
     }
 
     func clear() {
+        loading?.cancel()
+        loading = nil
+        generation += 1
         key = nil
         fetch = nil
-        generation += 1
         items = []
+        page = 0
         hasMore = false
         error = nil
         isLoading = false
@@ -42,9 +44,16 @@ final class PagedLoader {
         items.removeAll { $0.id == id }
     }
 
+    /// Loads the next page, or waits for the one already on its way.
     func loadMore() async {
-        guard let fetch, hasMore, !isLoading else { return }
-        let current = generation
+        if loading == nil, let fetch, hasMore {
+            loading = Task { [generation] in await load(fetch, generation: generation) }
+        }
+        await loading?.value
+    }
+
+    private func load(_ fetch: (Int) async throws -> Page<Item>, generation current: Int) async {
+        guard current == generation else { return }
         isLoading = true
         error = nil
         do {
@@ -62,6 +71,7 @@ final class PagedLoader {
             }
         }
         isLoading = false
+        loading = nil
     }
 }
 
