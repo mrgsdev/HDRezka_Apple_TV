@@ -64,14 +64,12 @@ struct SettingsView: View {
             }
 
             Section {
-                Picker("Качество по умолчанию", selection: $quality) {
-                    // «Лучшее» is kept as is in settings, so only its label is translated.
-                    ForEach(QualityPreference.options(isPremium: auth.isPremium), id: \.self) { Text($0 == "Лучшее" ? String(localized: "Лучшее") : $0).tag($0) }
+                // «Лучшее» is kept as is in settings, so only its label is translated.
+                ChoiceRow("Качество по умолчанию", selection: $quality, of: QualityPreference.options(isPremium: auth.isPremium)) {
+                    $0 == "Лучшее" ? String(localized: "Лучшее") : $0
                 }
                 .onChange(of: quality) { _, value in QualityPreference.current = value }
-                Picker("Формат видео", selection: $format) {
-                    ForEach(VideoFormat.allCases) { Text($0.title).tag($0) }
-                }
+                ChoiceRow("Формат видео", selection: $format, of: VideoFormat.allCases, label: \.title)
             } header: {
                 Text("Воспроизведение")
             } footer: {
@@ -83,7 +81,7 @@ struct SettingsView: View {
                 Button {
                     recoversFrozenVideo.toggle()
                 } label: {
-                    LabeledContent("Восстанавливать застывшее видео", value: recoversFrozenVideo ? String(localized: "Вкл.") : String(localized: "Выкл."))
+                    ValueLabel("Восстанавливать застывшее видео", recoversFrozenVideo ? String(localized: "Вкл.") : String(localized: "Выкл."))
                 }
             } footer: {
                 Text("Бывает, сервер не отдаёт часть видео: картинка застывает, а звук идёт дальше. Тогда плеер сам загрузит это место заново, с той же скоростью, озвучкой и субтитрами.")
@@ -91,9 +89,7 @@ struct SettingsView: View {
 
             Section {
                 Button("Боковое меню…") { editsMenu = true }
-                Picker("Язык", selection: $language) {
-                    ForEach(AppLanguage.allCases) { Text($0.title).tag($0) }
-                }
+                ChoiceRow("Язык", selection: $language, of: AppLanguage.allCases, label: \.title)
                 .onChange(of: language) { _, value in AppLanguage.current = value }
                 if language != Self.launchLanguage {
                     Button("Закрыть REZKA", action: closeApp)
@@ -110,7 +106,7 @@ struct SettingsView: View {
 
             Section {
                 Button("Знакомство с REZKA") { showsTour = true }
-                Button(action: checkForUpdate) { LabeledContent("Обновления", value: updateStatus) }
+                Button(action: checkForUpdate) { ValueLabel("Обновления", updateStatus) }
                 Button("О приложении") { showAbout = true }
             }
         }
@@ -201,5 +197,82 @@ struct SettingsView: View {
         } else {
             mirrorStatus = String(localized: "Текущее зеркало не отвечает. Выберите одно из найденных.")
         }
+    }
+}
+
+/// The label of a button that shows a setting's value, in the colours of the rows that open a page.
+private struct ValueLabel: View {
+    let title: LocalizedStringKey
+    let value: String
+
+    init(_ title: LocalizedStringKey, _ value: String) {
+        self.title = title
+        self.value = value
+    }
+
+    var body: some View {
+        LabeledContent {
+            Text(value).foregroundStyle(.secondary)
+        } label: {
+            Text(title).foregroundStyle(Color.primary)
+        }
+    }
+}
+
+/// A setting with a page of its own to pick from. The page of a `Picker` has nothing over its rows, so
+/// the first of them lay under the name of the section, blurred.
+private struct ChoiceRow<Value: Hashable>: View {
+    let title: LocalizedStringKey
+    @Binding var selection: Value
+    let values: [Value]
+    let label: (Value) -> String
+
+    init(_ title: LocalizedStringKey, selection: Binding<Value>, of values: [Value], label: @escaping (Value) -> String) {
+        self.title = title
+        _selection = selection
+        self.values = values
+        self.label = label
+    }
+
+    var body: some View {
+        NavigationLink {
+            ChoicePage(title: title, selection: $selection, values: values, label: label)
+        } label: {
+            LabeledContent(title, value: label(selection))
+        }
+    }
+}
+
+private struct ChoicePage<Value: Hashable>: View {
+    let title: LocalizedStringKey
+    @Binding var selection: Value
+    let values: [Value]
+    let label: (Value) -> String
+
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focused: Value?
+
+    var body: some View {
+        Form {
+            Section(title) {
+                ForEach(values, id: \.self) { value in
+                    Button {
+                        selection = value
+                        dismiss()
+                    } label: {
+                        HStack {
+                            Text(label(value))
+                            Spacer()
+                            if value == selection { Image(systemName: "checkmark") }
+                        }
+                        .foregroundStyle(Color.primary)
+                    }
+                    .focused($focused, equals: value)
+                }
+            }
+        }
+        .defaultFocus($focused, selection)
+        // Below the name of the section in the corner.
+        .safeAreaPadding(.top, 60)
     }
 }
